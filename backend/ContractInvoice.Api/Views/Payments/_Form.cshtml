@@ -48,6 +48,45 @@ var options = rowOptions.Concat(Model.EligibleProgressPayments).DistinctBy(p => 
 <fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto h5">انتخاب قراردادها</legend><label for="contract-search">جستجوی قرارداد</label><input id="contract-search" class="form-control mb-2" type="search" />
 @foreach (var c in Model.Contracts) { <label class="contract-option d-block" data-type="@c.Type"><input type="checkbox" name="Input.SelectedContractIds" value="@c.Id" checked="@Model.Input.SelectedContractIds.Contains(c.Id)" /> @c.ContractNo — @c.Topic</label> }
 <p class="form-text">تغییر فیلتر قرارداد، تخصیص‌های واردشده را حذف نمی‌کند.</p></fieldset>
+<h2 class="h5 mt-4">تخصیص‌های مستقل قرارداد</h2>
+
+<p class="text-muted">
+    مبالغ حسن انجام کار، سپرده بیمه و سپرده حسن اجرای تعهدات
+    به قرارداد تخصیص می‌یابند و به صورت‌وضعیت وابسته نیستند.
+</p>
+
+<div id="contract-allocation-rows">
+    @for (var i = 0; i < Model.Input.ContractAllocations.Count; i++)
+    {
+        var vd = new ViewDataDictionary(ViewData)
+        {
+            ["Index"] = i.ToString(),
+            ["Contracts"] = Model.Contracts
+        };
+
+        @await Html.PartialAsync(
+            "_ContractAllocation",
+            Model.Input.ContractAllocations[i],
+            vd)
+    }
+</div>
+
+<template id="contract-allocation-template">
+    @await Html.PartialAsync(
+        "_ContractAllocation",
+        new PaymentContractAllocationDto(),
+        new ViewDataDictionary(ViewData)
+        {
+            ["Index"] = "__index__",
+            ["Contracts"] = Model.Contracts
+        })
+</template>
+
+<button type="button"
+        id="add-contract-allocation"
+        class="btn btn-outline-primary mb-4">
+    افزودن تخصیص قراردادی
+</button>
 <label for="eligible-picker" class="form-label">صورت وضعیت واجد شرایط</label><div class="d-flex gap-2 mb-3"><select id="eligible-picker" class="form-select"><option value="">انتخاب کنید</option></select><button type="button" id="add-allocation" class="btn btn-primary text-nowrap">افزودن ردیف</button></div>
 <p id="eligible-info" class="small"></p>
 <h2 class="h5">تخصیص‌ها</h2><p>مبلغ کامل ذخیره‌شده ثابت می‌ماند؛ برای محاسبه دوباره از «انتخاب مجدد کامل» استفاده کنید. همه مبالغ به ریال هستند.</p>

@@ -174,24 +174,6 @@ namespace ContractInvoice.Api.Migrations
                         .HasColumnType("decimal(18,2)")
                         .HasDefaultValue(0m);
 
-                    b.Property<decimal>("GoodPerformance")
-                        .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
-                        .HasDefaultValue(0m);
-
-                    b.Property<decimal>("InsuranceDeposit")
-                        .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
-                        .HasDefaultValue(0m);
-
-                    b.Property<decimal>("ObligationsDeposit")
-                        .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
-                        .HasDefaultValue(0m);
-
                     b.Property<int>("PaymentDocumentId")
                         .HasColumnType("int");
 
@@ -225,15 +207,58 @@ namespace ContractInvoice.Api.Migrations
 
                             t.HasCheckConstraint("CK_PaymentAllocations_ForeignMission", "[ForeignMission] >= 0");
 
-                            t.HasCheckConstraint("CK_PaymentAllocations_GoodPerformance", "[GoodPerformance] >= 0");
-
-                            t.HasCheckConstraint("CK_PaymentAllocations_InsuranceDeposit", "[InsuranceDeposit] >= 0");
-
-                            t.HasCheckConstraint("CK_PaymentAllocations_ObligationsDeposit", "[ObligationsDeposit] >= 0");
-
                             t.HasCheckConstraint("CK_PaymentAllocations_RadiationAllowance", "[RadiationAllowance] >= 0");
 
                             t.HasCheckConstraint("CK_PaymentAllocations_VatReceivable", "[VatReceivable] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ContractInvoice.Api.Model.PaymentContractAllocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ContractId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("GoodPerformance")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("InsuranceDeposit")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("ObligationsDeposit")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("PaymentDocumentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContractId");
+
+                    b.HasIndex("PaymentDocumentId", "ContractId")
+                        .IsUnique();
+
+                    b.ToTable("PaymentContractAllocations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentContractAllocations_GoodPerformance", "[GoodPerformance] >= 0");
+
+                            t.HasCheckConstraint("CK_PaymentContractAllocations_InsuranceDeposit", "[InsuranceDeposit] >= 0");
+
+                            t.HasCheckConstraint("CK_PaymentContractAllocations_ObligationsDeposit", "[ObligationsDeposit] >= 0");
                         });
                 });
 
@@ -464,6 +489,25 @@ namespace ContractInvoice.Api.Migrations
                     b.Navigation("ProgressPayment");
                 });
 
+            modelBuilder.Entity("ContractInvoice.Api.Model.PaymentContractAllocation", b =>
+                {
+                    b.HasOne("ContractInvoice.Api.Model.Contract", "Contract")
+                        .WithMany("PaymentContractAllocations")
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ContractInvoice.Api.Model.PaymentDocument", "PaymentDocument")
+                        .WithMany("ContractAllocations")
+                        .HasForeignKey("PaymentDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Contract");
+
+                    b.Navigation("PaymentDocument");
+                });
+
             modelBuilder.Entity("ContractInvoice.Api.Model.ProgressPayment", b =>
                 {
                     b.HasOne("ContractInvoice.Api.Model.Contract", "Contract")
@@ -479,12 +523,16 @@ namespace ContractInvoice.Api.Migrations
                 {
                     b.Navigation("Attachments");
 
+                    b.Navigation("PaymentContractAllocations");
+
                     b.Navigation("ProgressPayments");
                 });
 
             modelBuilder.Entity("ContractInvoice.Api.Model.PaymentDocument", b =>
                 {
                     b.Navigation("Allocations");
+
+                    b.Navigation("ContractAllocations");
                 });
 
             modelBuilder.Entity("ContractInvoice.Api.Model.Principal", b =>

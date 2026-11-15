@@ -25,5 +25,6 @@ public class PaymentDocument
     public string? Description { get; set; }
 
     public ICollection<PaymentAllocation> Allocations { get; set; } = new List<PaymentAllocation>();
+    public ICollection<PaymentContractAllocation> ContractAllocations { get; set; } = new List<PaymentContractAllocation>();
     public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 }

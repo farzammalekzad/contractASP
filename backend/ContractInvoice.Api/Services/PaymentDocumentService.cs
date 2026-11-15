@@ -106,9 +106,18 @@ public class PaymentDocumentService : IPaymentDocumentService
         var ids = proposed.Allocations.Select(a => a.ProgressPaymentId).ToArray();
         var payments = PaymentPersistence.LockProgressPayments(context, ids);
         ValidateContractTypes(context, proposed.Type, ids);
+        ValidateDirectContractTypes(
+        context,
+        proposed.Type,
+        proposed.ContractAllocations.Select(a => a.ContractId));
         var totals = PaymentPersistence.Totals(context, ids);
         EnsureUniqueReference(context, proposed.PaymentReferenceNo, null);
         ResolveAmounts(proposed, null, [], payments, totals, fullReviewTokens, fullAmountsConfirmed);
+        foreach (var row in proposed.ContractAllocations)
+        {
+            row.PaymentDocumentId = proposed.Id;
+        }
+
         context.PaymentDocuments.Add(proposed);
         context.SaveChanges();
         transaction.Commit();
@@ -125,10 +134,17 @@ public class PaymentDocumentService : IPaymentDocumentService
         var existing = PaymentPersistence.LockDocument(context, id, proposed.RowVersion);
         // Header lock serializes all detail changes for this document before reading old allocation IDs.
         var old = context.PaymentAllocations.Where(a => a.PaymentDocumentId == id).ToList();
+        var oldContractAllocations = context.PaymentContractAllocations
+        .Where(a => a.PaymentDocumentId == id)
+        .ToList();
         var ids = old.Select(a => a.ProgressPaymentId)
             .Concat(proposed.Allocations.Select(a => a.ProgressPaymentId)).Distinct().ToArray();
         var payments = PaymentPersistence.LockProgressPayments(context, ids);
         ValidateContractTypes(context, proposed.Type, ids);
+        ValidateDirectContractTypes(
+        context,
+        proposed.Type,
+        proposed.ContractAllocations.Select(a => a.ContractId));
         var totals = PaymentPersistence.Totals(context, ids, id);
         EnsureUniqueReference(context, proposed.PaymentReferenceNo, id);
         var oldById = old.ToDictionary(a => a.Id);
@@ -145,6 +161,9 @@ public class PaymentDocumentService : IPaymentDocumentService
         var retained = proposed.Allocations.Where(a => a.Id != 0 &&
             oldById[a.Id].ProgressPaymentId == a.ProgressPaymentId).Select(a => a.Id).ToHashSet();
         context.PaymentAllocations.RemoveRange(old.Where(a => !retained.Contains(a.Id)));
+
+        context.PaymentContractAllocations.RemoveRange(oldContractAllocations);
+
         context.SaveChanges();
 
         context.PaymentDocuments.Attach(existing);
@@ -170,6 +189,11 @@ public class PaymentDocumentService : IPaymentDocumentService
                 context.PaymentAllocations.Add(row);
             }
         }
+        foreach (var row in proposed.ContractAllocations)
+        {
+            row.PaymentDocumentId = id;
+            context.PaymentContractAllocations.Add(row);
+        }
         context.SaveChanges();
         var savedRows = context.PaymentAllocations.Where(a => a.PaymentDocumentId == id).ToList();
         existing.Allocations = savedRows;
@@ -184,8 +208,11 @@ public class PaymentDocumentService : IPaymentDocumentService
         using var transaction = context.Database.BeginTransaction(IsolationLevel.ReadCommitted);
         var document = PaymentPersistence.LockDocument(context, id, rowVersion);
         var rows = context.PaymentAllocations.Where(a => a.PaymentDocumentId == id).ToList();
+        var contractRows = context.PaymentContractAllocations
+        .Where(a => a.PaymentDocumentId == id).ToList();
         PaymentPersistence.LockProgressPayments(context, rows.Select(a => a.ProgressPaymentId));
         context.PaymentAllocations.RemoveRange(rows);
+        context.PaymentContractAllocations.RemoveRange(contractRows);
         context.PaymentDocuments.Remove(document);
         context.SaveChanges();
         transaction.Commit();
@@ -222,6 +249,41 @@ public class PaymentDocumentService : IPaymentDocumentService
         }
     }
 
+
+    private static void ValidateDirectContractTypes(
+        AppDbContext context,
+        string documentType,
+        IEnumerable<int> contractIds)
+    {
+        var ids = contractIds.Distinct().ToArray();
+
+        if (ids.Length == 0)
+            return;
+
+        var contracts = context.Contracts
+            .AsNoTracking()
+            .Where(c => ids.Contains(c.Id))
+            .Select(c => new
+            {
+                c.Id,
+                c.Type
+            })
+            .ToList();
+
+        var expectedContractType = documentType == "دریافت از کارفرما"
+            ? "درآمدی"
+            : "هزینه‌ای";
+
+        if (contracts.Count != ids.Length ||
+            contracts.Any(c => c.Type != expectedContractType))
+        {
+            throw new PaymentRuleException(
+                "Validation",
+                "نوع قرارداد با نوع سند پرداخت مطابقت ندارد. قراردادهای داخلی نیز قابل تخصیص نیستند.");
+        }
+    }
+
+
     private void ResolveAmounts(PaymentDocument proposed, PaymentDocument? existing,
         List<PaymentAllocation> old, Dictionary<int, ProgressPayment> payments, Dictionary<int, decimal> paid,
         IReadOnlyDictionary<int, string>? tokens, bool confirmed)
@@ -256,7 +318,16 @@ public class PaymentDocumentService : IPaymentDocumentService
         }
         if (refreshed.Count > 0)
             throw new PaymentRuleException("ReviewRequired", "Review and confirm the refreshed Full amounts before saving. No changes were saved.", refreshed);
-        Totals(proposed.TotalAmount, proposed.Allocations.Select(a => a.AllocatedAmount));
+        var contractAllocatedAmounts = proposed.ContractAllocations.Select(a =>
+            a.GoodPerformance +
+            a.InsuranceDeposit +
+            a.ObligationsDeposit);
+
+        var allAllocatedAmounts = proposed.Allocations
+            .Select(a => a.AllocatedAmount)
+            .Concat(contractAllocatedAmounts);
+
+        Totals(proposed.TotalAmount, allAllocatedAmounts);
     }
 
     private AllocationPreview MakePreview(int progressPaymentId, AllocationType type, decimal available,
@@ -323,22 +394,34 @@ public class PaymentDocumentService : IPaymentDocumentService
             throw new PaymentRuleException("DuplicateReference", "Payment reference number already exists.");
     }
 
+    
     private static PaymentDocument CopyAndValidate(PaymentDocument? source)
     {
-        if (source is null) throw new PaymentRuleException("Validation", "A document is required.");
+        if (source is null)
+            throw new PaymentRuleException("Validation", "A document is required.");
+
         var reference = source.PaymentReferenceNo?.Trim() ?? "";
         if (reference.Length is < 1 or > 100)
-            throw new PaymentRuleException("Validation", "Payment reference is required and must not exceed 100 characters.");
+            throw new PaymentRuleException("Validation",
+                "Payment reference is required and must not exceed 100 characters.");
+
         var date = ValidateDate(source.PaymentDate);
         var type = source.Type?.Trim() ?? "";
 
         if (type != "دریافت از کارفرما" && type != "پرداخت به پیمانکار")
             throw new PaymentRuleException("Validation", "نوع سند پرداخت معتبر نیست.");
+
         if (source.Description?.Length > 500)
-            throw new PaymentRuleException("Validation", "Description must not exceed 500 characters.");
+            throw new PaymentRuleException("Validation",
+                "Description must not exceed 500 characters.");
+
         PaymentPersistence.Money(source.TotalAmount, "TotalAmount", positive: true);
-        if (source.Allocations is null || source.Allocations.Count == 0)
-            throw new PaymentRuleException("Validation", "At least one allocation is required.");
+
+        if ((source.Allocations?.Count ?? 0) == 0 &&
+            (source.ContractAllocations?.Count ?? 0) == 0)
+            throw new PaymentRuleException("Validation",
+                "At least one contract or progress payment allocation is required.");
+
         var document = new PaymentDocument
         {
             Id = source.Id,
@@ -346,29 +429,77 @@ public class PaymentDocumentService : IPaymentDocumentService
             PaymentDate = date,
             Type = type,
             TotalAmount = source.TotalAmount,
-            Description = string.IsNullOrWhiteSpace(source.Description) ? null : source.Description.Trim(),
+            Description = string.IsNullOrWhiteSpace(source.Description)
+                ? null
+                : source.Description.Trim(),
             RowVersion = source.RowVersion?.ToArray() ?? []
         };
+
         foreach (var row in source.Allocations)
         {
-            if (row is null || row.Id < 0 || row.ProgressPaymentId <= 0 || !Enum.IsDefined(row.AllocationType))
-                throw new PaymentRuleException("Validation", "Every allocation must have a valid progress payment and mode.");
-            foreach (var value in new[] { row.GoodPerformance, row.InsuranceDeposit, row.ObligationsDeposit,
-                row.VatReceivable, row.RadiationAllowance, row.ForeignMission })
+            if (row is null || row.Id < 0 || row.ProgressPaymentId <= 0 ||
+                !Enum.IsDefined(row.AllocationType))
+                throw new PaymentRuleException("Validation",
+                    "Every allocation must have a valid progress payment and mode.");
+
+            foreach (var value in new[]
+            {
+                row.VatReceivable,
+                row.RadiationAllowance,
+                row.ForeignMission
+            })
                 PaymentPersistence.Money(value, "Allocation financial fields");
-            // Full submitted amounts are ignored; the reviewed/stored server amount is used instead.
+
             if (row.AllocationType == AllocationType.Partial)
                 PaymentPersistence.Money(row.AllocatedAmount, "AllocatedAmount", positive: true);
-            var copy = new PaymentAllocation { Id = row.Id, PaymentDocumentId = row.PaymentDocumentId,
-                ProgressPaymentId = row.ProgressPaymentId, AllocationType = row.AllocationType };
+
+            var copy = new PaymentAllocation
+            {
+                Id = row.Id,
+                PaymentDocumentId = row.PaymentDocumentId,
+                ProgressPaymentId = row.ProgressPaymentId,
+                AllocationType = row.AllocationType
+            };
+
             CopyAmounts(row, copy);
             document.Allocations.Add(copy);
         }
+
+        foreach (var row in source.ContractAllocations)
+        {
+            if (row is null || row.ContractId <= 0)
+                throw new PaymentRuleException("Validation",
+                    "Every contract allocation must have a valid contract.");
+
+            foreach (var value in new[]
+            {
+                row.GoodPerformance,
+                row.InsuranceDeposit,
+                row.ObligationsDeposit
+            })
+                PaymentPersistence.Money(value, "Contract allocation financial fields");
+
+            document.ContractAllocations.Add(new PaymentContractAllocation
+            {
+                ContractId = row.ContractId,
+                GoodPerformance = row.GoodPerformance,
+                InsuranceDeposit = row.InsuranceDeposit,
+                ObligationsDeposit = row.ObligationsDeposit
+            });
+        }
+
         if (document.Allocations.GroupBy(a => a.ProgressPaymentId).Any(g => g.Count() > 1) ||
             document.Allocations.Where(a => a.Id != 0).GroupBy(a => a.Id).Any(g => g.Count() > 1))
-            throw new PaymentRuleException("DuplicateAllocation", "Each progress payment and saved allocation may appear only once.");
+            throw new PaymentRuleException("DuplicateAllocation",
+                "Each progress payment and saved allocation may appear only once.");
+
+        if (document.ContractAllocations.GroupBy(a => a.ContractId).Any(g => g.Count() > 1))
+            throw new PaymentRuleException("DuplicateContractAllocation",
+                "Each contract may appear only once in contract allocations.");
+
         return document;
     }
+
 
     private static string ValidateDate(string? value)
     {
@@ -384,20 +515,24 @@ public class PaymentDocumentService : IPaymentDocumentService
         return date; // Validation only: storage remains Jalali text, not Gregorian DateTime.
     }
 
+    
     private static void CopyAmounts(PaymentAllocation source, PaymentAllocation target)
     {
         target.AllocatedAmount = source.AllocatedAmount;
-        target.GoodPerformance = source.GoodPerformance;
-        target.InsuranceDeposit = source.InsuranceDeposit;
-        target.ObligationsDeposit = source.ObligationsDeposit;
         target.VatReceivable = source.VatReceivable;
         target.RadiationAllowance = source.RadiationAllowance;
         target.ForeignMission = source.ForeignMission;
     }
 
-    private static IQueryable<PaymentDocument> Details(AppDbContext context) => context.PaymentDocuments
-        .AsNoTrackingWithIdentityResolution().Include(d => d.Allocations)
-        .ThenInclude(a => a.ProgressPayment).ThenInclude(p => p.Contract);
+
+    private static IQueryable<PaymentDocument> Details(AppDbContext context) =>
+        context.PaymentDocuments
+            .AsNoTrackingWithIdentityResolution()
+            .Include(d => d.Allocations)
+                .ThenInclude(a => a.ProgressPayment)
+                    .ThenInclude(p => p.Contract)
+            .Include(d => d.ContractAllocations)
+                .ThenInclude(a => a.Contract);
 
     private PaymentServiceResult<T> Execute<T>(Func<AppDbContext, T> action)
     {

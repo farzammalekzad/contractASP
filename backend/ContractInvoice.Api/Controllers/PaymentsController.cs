@@ -57,23 +57,43 @@ public class PaymentsController(IPaymentDocumentService service) : Controller
         var result = service.GetById(id);
         if (!result.Succeeded) return Failure(result);
         var document = result.Value!;
+        
         var input = new UpdatePaymentDocumentDto
         {
             PaymentReferenceNo = document.PaymentReferenceNo,
             PaymentDate = document.PaymentDate,
             Type = document.Type,
             TotalAmount = document.TotalAmount,
-            Description = document.Description, 
+            Description = document.Description,
             RowVersion = document.RowVersion,
-            SelectedContractIds = document.Allocations.Select(a => a.ProgressPayment.ContractId).Distinct().ToList(),
+
+            SelectedContractIds = document.Allocations
+                .Select(a => a.ProgressPayment.ContractId)
+                .Concat(document.ContractAllocations.Select(a => a.ContractId))
+                .Distinct()
+                .ToList(),
+
             Allocations = document.Allocations.Select(a => new PaymentAllocationDto
             {
-                Id = a.Id, ProgressPaymentId = a.ProgressPaymentId, AllocationType = a.AllocationType,
-                AllocatedAmount = a.AllocatedAmount, GoodPerformance = a.GoodPerformance,
-                InsuranceDeposit = a.InsuranceDeposit, ObligationsDeposit = a.ObligationsDeposit,
-                VatReceivable = a.VatReceivable, RadiationAllowance = a.RadiationAllowance, ForeignMission = a.ForeignMission
-            }).ToList()
+                Id = a.Id,
+                ProgressPaymentId = a.ProgressPaymentId,
+                AllocationType = a.AllocationType,
+                AllocatedAmount = a.AllocatedAmount,
+                VatReceivable = a.VatReceivable,
+                RadiationAllowance = a.RadiationAllowance,
+                ForeignMission = a.ForeignMission
+            }).ToList(),
+
+            ContractAllocations = document.ContractAllocations
+                .Select(a => new PaymentContractAllocationDto
+                {
+                    ContractId = a.ContractId,
+                    GoodPerformance = a.GoodPerformance,
+                    InsuranceDeposit = a.InsuranceDeposit,
+                    ObligationsDeposit = a.ObligationsDeposit
+                }).ToList()
         };
+
         var warnings = new List<string>();
         foreach (var row in document.Allocations)
         {
@@ -153,14 +173,33 @@ public class PaymentsController(IPaymentDocumentService service) : Controller
         "DuplicateAllocation" => "هر صورت وضعیت فقط یک بار در سند قابل تخصیص است.",
         _ => "ذخیره انجام نشد. مقادیر را بررسی کنید. " + detail
     };
+    
     private void ValidateRows(CreatePaymentDocumentDto dto)
     {
         if (dto.Allocations is null || dto.Allocations.Any(a => a is null))
         {
-            ModelState.AddModelError("Input.Allocations", "ردیف تخصیص نامعتبر است.");
-            dto.Allocations = dto.Allocations?.Where(a => a is not null).ToList() ?? [];
+            ModelState.AddModelError(
+                "Input.Allocations",
+                "ردیف تخصیص صورت‌وضعیت نامعتبر است.");
+
+            dto.Allocations = dto.Allocations?
+                .Where(a => a is not null)
+                .ToList() ?? [];
+        }
+
+        if (dto.ContractAllocations is null ||
+            dto.ContractAllocations.Any(a => a is null))
+        {
+            ModelState.AddModelError(
+                "Input.ContractAllocations",
+                "ردیف تخصیص قرارداد نامعتبر است.");
+
+            dto.ContractAllocations = dto.ContractAllocations?
+                .Where(a => a is not null)
+                .ToList() ?? [];
         }
     }
+
     private IActionResult SaveFailure(string view, CreatePaymentDocumentDto dto, PaymentServiceResult<PaymentDocument> result)
     {
         ModelState.AddModelError("", FriendlyError(result.ErrorCode, result.Message));
@@ -209,12 +248,33 @@ public class PaymentsController(IPaymentDocumentService service) : Controller
             eligible.Value?.Select(Eligible).ToList() ?? [], previews ?? [], warnings ?? []));
     }
 
+    
     private PaymentDocumentDisplayModel Display(PaymentDocument document)
     {
-        var totals = service.CalculateDocumentTotals(document.TotalAmount, document.Allocations.Select(a => a.AllocatedAmount));
-        if (!totals.Succeeded) throw new InvalidOperationException(totals.Message);
-        return new(document, totals.Value.TotalAllocated, totals.Value.UnallocatedAmount);
+        var progressPaymentAmounts = document.Allocations
+            .Select(a => a.AllocatedAmount);
+
+        var contractAmounts = document.ContractAllocations.Select(a =>
+            a.GoodPerformance +
+            a.InsuranceDeposit +
+            a.ObligationsDeposit);
+
+        var allAllocatedAmounts = progressPaymentAmounts
+            .Concat(contractAmounts);
+
+        var totals = service.CalculateDocumentTotals(
+            document.TotalAmount,
+            allAllocatedAmounts);
+
+        if (!totals.Succeeded)
+            throw new InvalidOperationException(totals.Message);
+
+        return new(
+            document,
+            totals.Value.TotalAllocated,
+            totals.Value.UnallocatedAmount);
     }
+
 
     private static EligibleProgressPaymentModel Eligible((ProgressPayment ProgressPayment, decimal TotalAllocated, decimal RemainingAmount) row)
     {
@@ -227,6 +287,7 @@ public class PaymentsController(IPaymentDocumentService service) : Controller
         .Where(a => a.AllocationType == AllocationType.Full && (a.ReselectFull || !string.IsNullOrEmpty(a.ReviewToken)))
         .GroupBy(a => a.ProgressPaymentId).ToDictionary(g => g.Key, g => g.First().ReviewToken ?? "");
 
+    
     private static PaymentDocument Entity(CreatePaymentDocumentDto dto) => new()
     {
         PaymentReferenceNo = dto.PaymentReferenceNo,
@@ -235,13 +296,28 @@ public class PaymentsController(IPaymentDocumentService service) : Controller
         TotalAmount = dto.TotalAmount,
         Description = dto.Description,
         RowVersion = (dto as UpdatePaymentDocumentDto)?.RowVersion ?? [],
+
         Allocations = dto.Allocations.Select(a => new PaymentAllocation
         {
-            Id = a.Id, ProgressPaymentId = a.ProgressPaymentId, AllocationType = a.AllocationType, AllocatedAmount = a.AllocatedAmount,
-            GoodPerformance = a.GoodPerformance, InsuranceDeposit = a.InsuranceDeposit, ObligationsDeposit = a.ObligationsDeposit,
-            VatReceivable = a.VatReceivable, RadiationAllowance = a.RadiationAllowance, ForeignMission = a.ForeignMission
-        }).ToList()
+            Id = a.Id,
+            ProgressPaymentId = a.ProgressPaymentId,
+            AllocationType = a.AllocationType,
+            AllocatedAmount = a.AllocatedAmount,
+            VatReceivable = a.VatReceivable,
+            RadiationAllowance = a.RadiationAllowance,
+            ForeignMission = a.ForeignMission
+        }).ToList(),
+
+        ContractAllocations = dto.ContractAllocations.Select(a =>
+            new PaymentContractAllocation
+            {
+                ContractId = a.ContractId,
+                GoodPerformance = a.GoodPerformance,
+                InsuranceDeposit = a.InsuranceDeposit,
+                ObligationsDeposit = a.ObligationsDeposit
+            }).ToList()
     };
+
 
     private IActionResult Failure<T>(PaymentServiceResult<T> result) => StatusCode(result.ErrorCode switch
     {

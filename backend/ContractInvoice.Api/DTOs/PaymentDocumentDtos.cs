@@ -13,7 +13,9 @@ public class CreatePaymentDocumentDto
     public string Type { get; set; } = "";
     public decimal TotalAmount { get; set; }
     [StringLength(500)] public string? Description { get; set; }
-    [Required, MinLength(1)] public List<PaymentAllocationDto> Allocations { get; set; } = [];
+    public List<PaymentAllocationDto> Allocations { get; set; } = [];
+
+    public List<PaymentContractAllocationDto> ContractAllocations { get; set; } = [];
     public List<int> SelectedContractIds { get; set; } = [];
     public bool FullAmountsConfirmed { get; set; }
 }
@@ -25,19 +27,33 @@ public class UpdatePaymentDocumentDto : CreatePaymentDocumentDto
 
 public class PaymentAllocationDto
 {
-    [Range(0, int.MaxValue)] public int Id { get; set; }
-    [Range(1, int.MaxValue)] public int ProgressPaymentId { get; set; }
-    [EnumDataType(typeof(AllocationType))] public AllocationType AllocationType { get; set; }
+    [Range(0, int.MaxValue)] 
+    public int Id { get; set; }
+    [Range(1, int.MaxValue)] 
+    public int ProgressPaymentId { get; set; }
+    [EnumDataType(typeof(AllocationType))] 
+    public AllocationType AllocationType { get; set; }
     public decimal AllocatedAmount { get; set; }
-    public decimal GoodPerformance { get; set; }
-    public decimal InsuranceDeposit { get; set; }
-    public decimal ObligationsDeposit { get; set; }
     public decimal VatReceivable { get; set; }
     public decimal RadiationAllowance { get; set; }
     public decimal ForeignMission { get; set; }
     public bool ReselectFull { get; set; }
     public string? ReviewToken { get; set; }
 }
+
+
+public class PaymentContractAllocationDto
+{
+    [Range(1, int.MaxValue)]
+    public int ContractId { get; set; }
+
+    public decimal GoodPerformance { get; set; }
+
+    public decimal InsuranceDeposit { get; set; }
+
+    public decimal ObligationsDeposit { get; set; }
+}
+
 
 public class DeletePaymentDocumentDto
 {

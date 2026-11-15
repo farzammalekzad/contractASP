@@ -1,0 +1,61 @@
+@using ContractInvoice.Api.DTOs
+@using ContractInvoice.Api.ViewModels
+@model PaymentContractAllocationDto
+
+@{
+    var index = ViewData["Index"]?.ToString() ?? "0";
+    var contracts = ViewData["Contracts"] as IReadOnlyList<ContractOptionModel>
+                    ?? Array.Empty<ContractOptionModel>();
+}
+
+<div class="contract-allocation-row border rounded p-3 mb-3">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label">قرارداد</label>
+            <select name="Input.ContractAllocations[@index].ContractId"
+                    class="form-select contract-allocation-contract"
+                    required>
+                <option value="">انتخاب قرارداد</option>
+                @foreach (var contract in contracts)
+                {
+                    <option value="@contract.Id"
+                            selected="@(Model.ContractId == contract.Id)">
+                        @contract.ContractNo — @contract.Topic
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label">حسن انجام کار (ریال)</label>
+            <input name="Input.ContractAllocations[@index].GoodPerformance"
+                   value="@Model.GoodPerformance.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                   type="text" inputmode="decimal" dir="ltr"
+                   class="form-control contract-allocation-amount" />
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label">سپرده بیمه (ریال)</label>
+            <input name="Input.ContractAllocations[@index].InsuranceDeposit"
+                   value="@Model.InsuranceDeposit.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                   type="text" inputmode="decimal" dir="ltr"
+                   class="form-control contract-allocation-amount" />
+        </div>
+
+        <div class="col-md-3">
+            <label class="form-label">سپرده حسن اجرای تعهدات (ریال)</label>
+            <input name="Input.ContractAllocations[@index].ObligationsDeposit"
+                   value="@Model.ObligationsDeposit.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                   type="text" inputmode="decimal" dir="ltr"
+                   class="form-control contract-allocation-amount" />
+        </div>
+
+        <div class="col-md-1">
+            <button type="button"
+                    class="btn btn-outline-danger remove-contract-allocation"
+                    title="حذف ردیف">
+                حذف
+            </button>
+        </div>
+    </div>
+</div>

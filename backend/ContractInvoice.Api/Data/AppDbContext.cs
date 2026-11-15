@@ -14,6 +14,7 @@ public class AppDbContext : DbContext
     public DbSet<Payment> Payments { get; set; }
     public DbSet<PaymentDocument> PaymentDocuments { get; set; }
     public DbSet<PaymentAllocation> PaymentAllocations { get; set; }
+    public DbSet<PaymentContractAllocation> PaymentContractAllocations { get; set; }
     public DbSet<Principal> Principals { get; set; }
     public DbSet<ContractAttachment> ContractAttachments { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -101,9 +102,6 @@ public class AppDbContext : DbContext
                 table.HasCheckConstraint("CK_PaymentAllocations_AllocatedAmount", "[AllocatedAmount] > 0");
                 table.HasCheckConstraint("CK_PaymentAllocations_AllocationType",
                     $"[AllocationType] IN ({(int)AllocationType.Full}, {(int)AllocationType.Partial})");
-                table.HasCheckConstraint("CK_PaymentAllocations_GoodPerformance", "[GoodPerformance] >= 0");
-                table.HasCheckConstraint("CK_PaymentAllocations_InsuranceDeposit", "[InsuranceDeposit] >= 0");
-                table.HasCheckConstraint("CK_PaymentAllocations_ObligationsDeposit", "[ObligationsDeposit] >= 0");
                 table.HasCheckConstraint("CK_PaymentAllocations_VatReceivable", "[VatReceivable] >= 0");
                 table.HasCheckConstraint("CK_PaymentAllocations_RadiationAllowance", "[RadiationAllowance] >= 0");
                 table.HasCheckConstraint("CK_PaymentAllocations_ForeignMission", "[ForeignMission] >= 0");
@@ -111,9 +109,6 @@ public class AppDbContext : DbContext
 
             entity.Property(p => p.AllocatedAmount).HasPrecision(18, 2);
             entity.Property(p => p.AllocationType).HasConversion<int>();
-            entity.Property(p => p.GoodPerformance).HasPrecision(18, 2).HasDefaultValue(0m);
-            entity.Property(p => p.InsuranceDeposit).HasPrecision(18, 2).HasDefaultValue(0m);
-            entity.Property(p => p.ObligationsDeposit).HasPrecision(18, 2).HasDefaultValue(0m);
             entity.Property(p => p.VatReceivable).HasPrecision(18, 2).HasDefaultValue(0m);
             entity.Property(p => p.RadiationAllowance).HasPrecision(18, 2).HasDefaultValue(0m);
             entity.Property(p => p.ForeignMission).HasPrecision(18, 2).HasDefaultValue(0m);
@@ -133,6 +128,58 @@ public class AppDbContext : DbContext
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Restrict);
         });
+
+
+        modelBuilder.Entity<PaymentContractAllocation>(entity =>
+        {
+            entity.ToTable("PaymentContractAllocations", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_PaymentContractAllocations_GoodPerformance",
+                    "[GoodPerformance] >= 0");
+
+                table.HasCheckConstraint(
+                    "CK_PaymentContractAllocations_InsuranceDeposit",
+                    "[InsuranceDeposit] >= 0");
+
+                table.HasCheckConstraint(
+                    "CK_PaymentContractAllocations_ObligationsDeposit",
+                    "[ObligationsDeposit] >= 0");
+            });
+
+            entity.Property(p => p.GoodPerformance)
+                .HasPrecision(18, 2)
+                .HasDefaultValue(0m);
+
+            entity.Property(p => p.InsuranceDeposit)
+                .HasPrecision(18, 2)
+                .HasDefaultValue(0m);
+
+            entity.Property(p => p.ObligationsDeposit)
+                .HasPrecision(18, 2)
+                .HasDefaultValue(0m);
+
+            entity.HasIndex(p => new
+            {
+                p.PaymentDocumentId,
+                p.ContractId
+            }).IsUnique();
+
+            entity.HasIndex(p => p.ContractId);
+
+            entity.HasOne(p => p.PaymentDocument)
+                .WithMany(d => d.ContractAllocations)
+                .HasForeignKey(p => p.PaymentDocumentId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(p => p.Contract)
+                .WithMany(c => c.PaymentContractAllocations)
+                .HasForeignKey(p => p.ContractId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
 
         modelBuilder.Entity<ContractAttachment>(entity =>
         {

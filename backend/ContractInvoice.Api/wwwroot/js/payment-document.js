@@ -10,6 +10,10 @@
     let candidates = [], selectionVersion = 0, totalVersion = 0, timer;
     const field = (row, name) => row.querySelector(`[name$=".${name}"]`);
     const allRows = () => [...rows.querySelectorAll('.allocation-row')];
+
+    const contractRows = document.getElementById('contract-allocation-rows');
+    const allContractRows = () =>
+        [...contractRows.querySelectorAll('.contract-allocation-row')];
     const showError = text => { message.hidden = false; message.textContent = text; };
     const resetConfirmation = () => { confirmation.checked = false; };
     const info = p => `قرارداد ${p.contractNo} — ${p.topic} | صورت وضعیت ${p.paymentNo}: ${p.title} (${p.paymentType}) | تأییدشده: ${p.approvedAmount} | تخصیص قبلی: ${p.totalAllocated} | مانده قابل تخصیص: ${p.remainingAmount} ریال`;
@@ -23,11 +27,37 @@
             : 'عملیات انجام نشد: ' + (result.message || 'مقادیر ورودی و اتصال را بررسی کنید.'));
         return result;
     };
+    
     function reindex() {
         allRows().forEach((row, i) => {
-            row.querySelectorAll('[name]').forEach(el => { el.name = el.name.replace(/Input\.Allocations\[[^\]]+\]/, `Input.Allocations[${i}]`); });
+            row.querySelectorAll('[name]').forEach(el => {
+                el.name = el.name.replace(
+                    /Input\.Allocations\[[^\]]+\]/,
+                    `Input.Allocations[${i}]`
+                );
+            });
+        });
+
+        allContractRows().forEach((row, i) => {
+            row.querySelectorAll('[name]').forEach(el => {
+                el.name = el.name.replace(
+                    /Input\.ContractAllocations\[[^\]]+\]/,
+                    `Input.ContractAllocations[${i}]`
+                );
+            });
         });
     }
+
+    function initializeContractRow(row) {
+        row.querySelector('.remove-contract-allocation')
+            .addEventListener('click', () => {
+                row.remove();
+                reindex();
+                resetConfirmation();
+                scheduleTotals();
+            });
+    }
+
     function refreshPicker() {
         const selected = new Set(allRows().map(r => field(r, 'ProgressPaymentId').value));
         picker.replaceChildren(new Option('انتخاب کنید', ''));
@@ -76,20 +106,57 @@
         });
     }
 
+   
     function scheduleTotals() {
         const version = ++totalVersion;
         clearTimeout(timer);
+
         document.getElementById('document-totals').textContent = 'در حال محاسبه…';
+
         timer = setTimeout(async () => {
             const data = new FormData();
-            data.set('totalAmount', form.querySelector('[name="Input.TotalAmount"]').value);
-            allRows().forEach(r => data.append('allocatedAmounts', field(r, 'AllocatedAmount').value));
+
+            data.set(
+                'totalAmount',
+                form.querySelector('[name="Input.TotalAmount"]').value
+            );
+
+            // تخصیص‌های صورت‌وضعیت
+            allRows().forEach(r => {
+                data.append(
+                    'allocatedAmounts',
+                    field(r, 'AllocatedAmount').value
+                );
+            });
+
+            // مجموع سه قلم مالی هر تخصیص قراردادی
+            allContractRows().forEach(r => {
+                const amount =
+                    (Number(field(r, 'GoodPerformance').value) || 0) +
+                    (Number(field(r, 'InsuranceDeposit').value) || 0) +
+                    (Number(field(r, 'ObligationsDeposit').value) || 0);
+
+                if (amount !== 0) {
+                    data.append('allocatedAmounts', String(amount));
+                }
+            });
+
             try {
                 const result = await post(form.dataset.totalsUrl, data);
-                if (version === totalVersion) document.getElementById('document-totals').textContent = `مبلغ سند: ${result.totalAmount} | تخصیص‌یافته: ${result.totalAllocated} | تخصیص‌نیافته: ${result.unallocatedAmount}`;
-            } catch (e) { if (version === totalVersion) document.getElementById('document-totals').textContent = e.message; }
+
+                if (version === totalVersion) {
+                    document.getElementById('document-totals').textContent =
+                        `مبلغ سند: ${result.totalAmount} | تخصیص‌یافته: ${result.totalAllocated} | تخصیص‌نیافته: ${result.unallocatedAmount}`;
+                }
+            } catch (e) {
+                if (version === totalVersion) {
+                    document.getElementById('document-totals').textContent = e.message;
+                }
+            }
         }, 250);
     }
+
+
     async function preview(row) {
         const version = (row.previewVersion || 0) + 1; row.previewVersion = version;
         field(row, 'ReselectFull').value = 'true'; field(row, 'ReviewToken').value = '';
@@ -124,6 +191,38 @@
             scheduleTotals();
         });
     }
+
+    // Initialize existing contract allocation rows
+    allContractRows().forEach(initializeContractRow);
+
+    // Add a new contract allocation row
+    document.getElementById('add-contract-allocation')
+        .addEventListener('click', () => {
+
+            const fragment = document
+                .getElementById('contract-allocation-template')
+                .content.cloneNode(true);
+
+            const row = fragment.querySelector('.contract-allocation-row');
+
+            const unique = 'contract-' + Date.now();
+
+            row.querySelectorAll('[id]').forEach(el => {
+                el.id = el.id.replace('__index__', unique);
+            });
+
+            row.querySelectorAll('[for]').forEach(el => {
+                el.htmlFor = el.htmlFor.replace('__index__', unique);
+            });
+
+            contractRows.append(row);
+
+            reindex();
+            initializeContractRow(row);
+            resetConfirmation();
+            scheduleTotals();
+        });
+
     allRows().forEach(initialize);
     const contractOrder = [...new Set(allRows().map(r => r.dataset.contractId))];
     contractOrder.forEach(id => allRows().filter(r => r.dataset.contractId === id).forEach(r => rows.append(r)));
@@ -155,11 +254,22 @@
 
     document.getElementById('contract-search').addEventListener('input', filterContracts);
 
-    form.addEventListener('input', e => { if (e.target.matches('.allocation-amount, [name="Input.TotalAmount"]')) scheduleTotals(); });
+    form.addEventListener('input', e => {
+        if (e.target.matches(
+            '.allocation-amount, [name="Input.TotalAmount"], ' +
+            '[name$=".GoodPerformance"], ' +
+            '[name$=".InsuranceDeposit"], ' +
+            '[name$=".ObligationsDeposit"]'
+        )) {
+            scheduleTotals();
+            resetConfirmation();
+        }
+    });
     form.addEventListener('submit', e => {
         reindex();
         const needsReview = allRows().filter(r => field(r, 'AllocationType').value === '1' && (field(r, 'Id').value === '0' || field(r, 'ReselectFull').value.toLowerCase() === 'true' || field(r, 'ReviewToken').value));
-        if (!allRows().length || needsReview.some(r => !field(r, 'ReviewToken').value) || (needsReview.length && !confirmation.checked)) {
+        const hasAllocations = allRows().length > 0 || allContractRows().length > 0;
+        if (!hasAllocations || needsReview.some(r => !field(r, 'ReviewToken').value) || (needsReview.length && !confirmation.checked)) {
             e.preventDefault(); showError('حداقل یک تخصیص لازم است. برای مبالغ کامل جدید، پیش‌نمایش دریافت و سپس تأیید کنید.'); message.scrollIntoView({ block: 'center' });
         }
     });
