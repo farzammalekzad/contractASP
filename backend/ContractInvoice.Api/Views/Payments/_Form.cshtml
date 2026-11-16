@@ -48,6 +48,16 @@ var options = rowOptions.Concat(Model.EligibleProgressPayments).DistinctBy(p => 
 <fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto h5">انتخاب قراردادها</legend><label for="contract-search">جستجوی قرارداد</label><input id="contract-search" class="form-control mb-2" type="search" />
 @foreach (var c in Model.Contracts) { <label class="contract-option d-block" data-type="@c.Type"><input type="checkbox" name="Input.SelectedContractIds" value="@c.Id" checked="@Model.Input.SelectedContractIds.Contains(c.Id)" /> @c.ContractNo — @c.Topic</label> }
 <p class="form-text">تغییر فیلتر قرارداد، تخصیص‌های واردشده را حذف نمی‌کند.</p></fieldset>
+<label for="eligible-picker" class="form-label">صورت وضعیت واجد شرایط</label><div class="d-flex gap-2 mb-3"><select id="eligible-picker" class="form-select"><option value="">انتخاب کنید</option></select><button type="button" id="add-allocation" class="btn btn-primary text-nowrap">افزودن ردیف</button></div>
+<p id="eligible-info" class="small"></p>
+<h2 class="h5">تخصیص‌ها</h2><p>مبلغ کامل ذخیره‌شده ثابت می‌ماند؛ برای محاسبه دوباره از «انتخاب مجدد کامل» استفاده کنید. همه مبالغ به ریال هستند.</p>
+<div id="allocation-rows">
+@for (var i = 0; i < Model.Input.Allocations.Count; i++) {
+var vd = new ViewDataDictionary(ViewData) { ["Index"] = i.ToString() };
+@await Html.PartialAsync("_Allocation", Model.Input.Allocations[i], vd)
+}
+</div>
+<template id="allocation-template">@await Html.PartialAsync("_Allocation", new PaymentAllocationDto { AllocationType = AllocationType.Full, ReselectFull = true }, new ViewDataDictionary(ViewData) { ["Index"] = "__index__" })</template>
 <h2 class="h5 mt-4">تخصیص‌های مستقل قرارداد</h2>
 
 <p class="text-muted">
@@ -87,16 +97,6 @@ var options = rowOptions.Concat(Model.EligibleProgressPayments).DistinctBy(p => 
         class="btn btn-outline-primary mb-4">
     افزودن تخصیص قراردادی
 </button>
-<label for="eligible-picker" class="form-label">صورت وضعیت واجد شرایط</label><div class="d-flex gap-2 mb-3"><select id="eligible-picker" class="form-select"><option value="">انتخاب کنید</option></select><button type="button" id="add-allocation" class="btn btn-primary text-nowrap">افزودن ردیف</button></div>
-<p id="eligible-info" class="small"></p>
-<h2 class="h5">تخصیص‌ها</h2><p>مبلغ کامل ذخیره‌شده ثابت می‌ماند؛ برای محاسبه دوباره از «انتخاب مجدد کامل» استفاده کنید. همه مبالغ به ریال هستند.</p>
-<div id="allocation-rows">
-@for (var i = 0; i < Model.Input.Allocations.Count; i++) {
-var vd = new ViewDataDictionary(ViewData) { ["Index"] = i.ToString() };
-@await Html.PartialAsync("_Allocation", Model.Input.Allocations[i], vd)
-}
-</div>
-<template id="allocation-template">@await Html.PartialAsync("_Allocation", new PaymentAllocationDto { AllocationType = AllocationType.Full, ReselectFull = true }, new ViewDataDictionary(ViewData) { ["Index"] = "__index__" })</template>
 <div class="card p-3 mb-3" aria-live="polite"><h2 class="h6">جمع‌بندی سرور (ریال)</h2><div id="document-totals">در حال محاسبه…</div></div>
 <div class="form-check mb-3"><input asp-for="Input.FullAmountsConfirmed" class="form-check-input" /><label asp-for="Input.FullAmountsConfirmed" class="form-check-label">مبالغ پیش‌نمایش کامل را بررسی و تأیید می‌کنم.</label></div>
 <button type="submit" class="btn btn-success">ذخیره سند</button> <a asp-action="Index" class="btn btn-secondary">انصراف</a>
