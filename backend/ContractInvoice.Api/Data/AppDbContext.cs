@@ -58,7 +58,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ProgressPayment>(entity =>
         {
             entity.Ignore(p => p.Payments);
-            entity.ToTable("invoice");
+            entity.ToTable("invoice", "dbo");
             entity.Property(p => p.Title).HasMaxLength(250);
             entity.Property(p => p.PaymentNo).HasColumnName("No");
             entity.Property(p => p.PaymentType).HasMaxLength(30).HasColumnName("Type");
@@ -69,8 +69,8 @@ public class AppDbContext : DbContext
             entity.Property(p => p.ApprovalLetterNo).HasMaxLength(100).HasColumnName("PrincipalApprovedLetterNo");
             entity.Property(p => p.ApprovalDate).HasMaxLength(20).HasColumnName("PrincipalApprovedLetterDate");
             entity.Property(p => p.Status).HasMaxLength(50);
-            entity.Property(p => p.ProposedAmount).HasPrecision(18, 2).HasColumnName("RequestPrice");
-            entity.Property(p => p.ApprovedAmount).HasPrecision(18, 2).HasColumnName("ApprovedPrice");
+            entity.Property(p => p.ProposedAmount).HasPrecision(19, 0).HasColumnName("RequestPrice");
+            entity.Property(p => p.ApprovedAmount).HasPrecision(19, 0).HasColumnName("ApprovedPrice");
             entity.Property(p => p.Header_ContractNo).HasMaxLength(30).HasColumnName("Header_ContractNo");
             entity.Property(p => p.CreatedByPersonnelCode).HasMaxLength(50);
             entity.Property(p => p.CreatedAt).HasColumnType("datetime2");
