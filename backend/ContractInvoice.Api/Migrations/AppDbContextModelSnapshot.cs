@@ -33,8 +33,8 @@ namespace ContractInvoice.Api.Migrations
                         .HasColumnType("bit");
 
                     b.Property<decimal?>("AdvancePaymentAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(19)
+                        .HasColumnType("decimal(19,0)");
 
                     b.Property<string>("ContractNo")
                         .IsRequired()
@@ -60,12 +60,12 @@ namespace ContractInvoice.Api.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal?>("OutSourcePrice")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(19)
+                        .HasColumnType("decimal(19,0)");
 
                     b.Property<decimal?>("Price")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(19)
+                        .HasColumnType("decimal(19,0)");
 
                     b.Property<int>("PrincipalId")
                         .HasColumnType("int");
@@ -107,7 +107,7 @@ namespace ContractInvoice.Api.Migrations
 
                     b.HasIndex("PrincipalId");
 
-                    b.ToTable("Contracts");
+                    b.ToTable("Header", "dbo");
                 });
 
             modelBuilder.Entity("ContractInvoice.Api.Model.ContractAttachment", b =>

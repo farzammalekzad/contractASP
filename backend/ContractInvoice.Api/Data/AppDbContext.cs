@@ -24,6 +24,8 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Contract>(entity =>
         {
+            entity.ToTable("Header", "dbo");
+            
             entity.Property(c => c.ContractNo)
                 .HasMaxLength(50)
                 .IsRequired();
@@ -32,10 +34,10 @@ public class AppDbContext : DbContext
                 .IsUnique();
 
             entity.Property(c => c.Price)
-                .HasPrecision(18, 2);
+                .HasPrecision(19,0);
 
             entity.Property(c => c.OutSourcePrice)
-                .HasPrecision(18, 2);
+                .HasPrecision(19,0);
 
             entity.Property(c => c.Type)
                 .HasMaxLength(20);
@@ -44,7 +46,7 @@ public class AppDbContext : DbContext
                 .HasMaxLength(30);
             
             entity.Property(c => c.AdvancePaymentAmount)
-                .HasPrecision(18,2);
+                .HasPrecision(19,0);
             
             entity.HasOne(c => c.Principal)
                 .WithMany(p => p.Contracts)
