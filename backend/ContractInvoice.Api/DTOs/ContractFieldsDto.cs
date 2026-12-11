@@ -27,7 +27,7 @@ public class ContractFieldsDto
     public string? ContractYear { get; set; }
 
     [Required]
-    [RegularExpression("^(جاری|خاتمه یافته|فسخ شده)$")]
+    [RegularExpression("^(جاری|تکمیل شده|خاتمه‌یافته / فسخ‌شده|خاتمه یافته|فسخ شده)$")]
     public string Status { get; set; } = "جاری";
 
     public string? SponsorPersonelCode { get; set; }

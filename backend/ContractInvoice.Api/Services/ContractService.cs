@@ -220,7 +220,11 @@ public class ContractService
 
         string[] allowedStatuses =
         {
-            "جاری", "خاتمه یافته", "فسخ شده"
+            "جاری",
+            "تکمیل شده",
+            "خاتمه‌یافته / فسخ‌شده",
+            "خاتمه یافته",
+            "فسخ شده"
         };
 
         if (!allowedStatuses.Contains(contract.Status))
