@@ -32,6 +32,7 @@
                 <div class="form-field">
                     <label asp-for="ContractNo" class="form-label">
                         شماره قرارداد
+                        <span class="text-danger">*</span>
                     </label>
                     <input asp-for="ContractNo" class="form-control" />
                     <span asp-validation-for="ContractNo"
@@ -41,6 +42,7 @@
                 <div class="form-field">
                     <label asp-for="Topic" class="form-label">
                         موضوع قرارداد
+                        <span class="text-danger">*</span>
                     </label>
                     <input asp-for="Topic" class="form-control" />
                     <span asp-validation-for="Topic"
@@ -59,10 +61,12 @@
                 <div class="form-field">
                     <label asp-for="ContractYear" class="form-label">
                         سال قرارداد
+                        <span class="text-danger">*</span>
                     </label>
                     <input asp-for="ContractYear"
                            class="form-control"
-                           placeholder="1405" />
+                           placeholder="1405"
+                           required />
                     <span asp-validation-for="ContractYear"
                           class="text-danger"></span>
                 </div>
@@ -70,6 +74,7 @@
                 <div class="form-field">
                     <label asp-for="Type" class="form-label">
                         نوع قرارداد
+                        <span class="text-danger">*</span>
                     </label>
                     <select asp-for="Type" class="form-select">
                         <option value="">-- انتخاب نوع قرارداد --</option>
@@ -97,6 +102,7 @@
                 <div class="form-field">
                     <label asp-for="PrincipalId" class="form-label">
                         کارفرما
+                        <span class="text-danger">*</span>
                     </label>
 
                     <select asp-for="PrincipalId"
@@ -177,6 +183,7 @@
                 <div class="form-field">
                     <label asp-for="Price" class="form-label">
                         مبلغ قرارداد
+                        <span class="text-danger">*</span>
                     </label>
                     <input asp-for="Price"
                            class="form-control" />
@@ -221,6 +228,7 @@
                 <div class="form-field">
                     <label asp-for="StartDate" class="form-label">
                         تاریخ شروع قرارداد
+                        <span class="text-danger">*</span>
                     </label>
                     <input asp-for="StartDate"
                            class="form-control"
@@ -233,6 +241,7 @@
                 <div class="form-field">
                     <label asp-for="EndDate" class="form-label">
                         تاریخ پایان قرارداد
+                        <span class="text-danger">*</span>
                     </label>
                     <input asp-for="EndDate"
                            class="form-control"

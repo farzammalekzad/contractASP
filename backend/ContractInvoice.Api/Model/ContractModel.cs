@@ -4,9 +4,9 @@ namespace ContractInvoice.Api.Model;
 public class Contract
 {
   public int Id {get; set;}
-  public string Topic {get; set;} = string.Empty;
-  public string ProjectCode {get; set;} = string.Empty;
-  public string ContractNo {get; set;} = string.Empty;
+  public string? Topic {get; set;} 
+  public string? ProjectCode {get; set;}
+  public string? ContractNo {get; set;} 
   public decimal? Price {get; set;} 
   public decimal? AdvancePaymentAmount {get; set;}
   public bool Active {get; set;}
@@ -17,13 +17,13 @@ public class Contract
   [MaxLength(30)]
   public string? Status {get; set;}
   public string? SponsorPersonelCode {get; set;}
-  public string PrincipalName {get; set;} = string.Empty;
-  public int PrincipalId { get; set; }
-  public Principal Principal { get; set; } = null!;
+  public string? PrincipalName {get; set;}
+  public int? PrincipalId { get; set; }
+  public Principal? Principal { get; set; }
   public string? EblaghLetterNo {get; set;}
   public string? EblaghLetterDate {get; set;}
   [MaxLength(20)]
-  public string Type {get; set;} = string.Empty;
+  public string? Type {get; set;}
   public string? ContractNoRelation {get; set;}
   public decimal? OutSourcePrice {get; set;}
   public string? LogSavePersonalCode {get; set;}

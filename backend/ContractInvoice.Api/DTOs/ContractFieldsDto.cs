@@ -18,13 +18,17 @@ public class ContractFieldsDto
     [Range(typeof(decimal), "0", "79228162514264337593543950335")]
     public decimal? Price { get; set; }
 
-    public string? StartDate { get; set; }
+    [Required]
+    public string StartDate { get; set; } = string.Empty;
 
-    public string? EndDate { get; set; }
+    [Required]
+    public string EndDate { get; set; } = string.Empty;
 
     public string? ProjectManagerPersonelCode { get; set; }
 
-    public string? ContractYear { get; set; }
+    [Required(ErrorMessage = "سال قرارداد الزامی است.")]
+    [Display(Name = "سال قرارداد")]
+    public string ContractYear { get; set; }=string.Empty;
 
     [Required]
     [RegularExpression("^(جاری|تکمیل شده|خاتمه‌یافته / فسخ‌شده|خاتمه یافته|فسخ شده)$")]
@@ -32,7 +36,8 @@ public class ContractFieldsDto
 
     public string? SponsorPersonelCode { get; set; }
 
-    public int? PrincipalId { get; set; }
+    [Required]
+    public int PrincipalId { get; set; }
 
     public string? PrincipalName { get; set; }
 

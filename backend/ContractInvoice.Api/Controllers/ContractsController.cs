@@ -107,7 +107,7 @@ public class ContractsController : Controller
             SponsorPersonelCode =
                 contract.SponsorPersonelCode,
             PrincipalName = contract.PrincipalName,
-            PrincipalId = contract.PrincipalId,
+            PrincipalId = contract.PrincipalId ?? 0,
             EblaghLetterNo = contract.EblaghLetterNo,
             EblaghLetterDate = contract.EblaghLetterDate,
             Type = contract.Type,
@@ -249,7 +249,7 @@ public class ContractsController : Controller
             Status = dto.Status,
             SponsorPersonelCode =
                 dto.SponsorPersonelCode,
-            PrincipalId = dto.PrincipalId ?? 0,
+            PrincipalId = dto.PrincipalId,
             PrincipalName = dto.PrincipalName,
             EblaghLetterNo = dto.EblaghLetterNo,
             EblaghLetterDate = dto.EblaghLetterDate,
