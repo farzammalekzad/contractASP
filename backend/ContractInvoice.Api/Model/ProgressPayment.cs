@@ -6,7 +6,7 @@ public class ProgressPayment
     public int ContractId { get; set; }
     public string? Header_ContractNo { get; set; }
     public int PaymentNo { get; set; }
-    public string Title { get; set; } = string.Empty;
+    public string? Title { get; set; }
     public string PaymentType { get; set; } = string.Empty;
     public string? PeriodStartDate { get; set; }
     public string? PeriodEndDate { get; set; }
@@ -19,7 +19,7 @@ public class ProgressPayment
     public string? Status { get; set; }
     public Contract Contract { get; set; } = null!;
     public string? CreatedByPersonnelCode { get; set; }
-    public DateTime CreatedAt { get; set; }
+    public DateTime? CreatedAt { get; set; }
     public string? UpdatedByPersonnelCode { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public ICollection<Payment> Payments { get; set; } = new List<Payment>();

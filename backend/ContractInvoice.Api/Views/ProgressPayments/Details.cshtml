@@ -88,7 +88,7 @@
         </div>
 
         <div class="field-card card-cyan">
-            <div class="field-label">مبلغ پیشنهادی</div>
+            <div class="field-label">مبلغ درخواستی</div>
             <div class="field-value">
                 @Model.ProgressPayment.ProposedAmount.ToString("N2")
             </div>
@@ -172,7 +172,7 @@
         <a asp-controller="Payments"
            asp-action="Create"
            asp-route-progressPaymentId="@Model.ProgressPayment.Id"
-           class="btn btn-primary-modern">
+           class="btn btn-primary-modern disabled">
             + ثبت پرداخت جدید
         </a>
 

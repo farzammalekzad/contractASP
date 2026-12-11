@@ -41,7 +41,10 @@
             <div class="form-grid form-grid-3">
 
                 <div class="form-field">
-                    <label asp-for="ContractId" class="form-label"></label>
+                    <label asp-for="ContractId" class="form-label">
+                        @Html.DisplayNameFor(m => m.ContractId)
+                        <span class="text-danger">*</span>
+                    </label>
 
                     <select asp-for="ContractId"
                             asp-items="ViewBag.Contracts"
@@ -55,7 +58,10 @@
 
 
                 <div class="form-field">
-                    <label asp-for="PaymentNo" class="form-label"></label>
+                    <label asp-for="PaymentNo" class="form-label">
+                        @Html.DisplayNameFor(m => m.PaymentNo)
+                        <span class="text-danger">*</span>
+                    </label>
 
                     <input asp-for="PaymentNo"
                            id="PaymentNo"
@@ -67,7 +73,10 @@
 
 
                 <div class="form-field">
-                    <label asp-for="PaymentType" class="form-label"></label>
+                    <label asp-for="PaymentType" class="form-label">
+                        @Html.DisplayNameFor(m => m.PaymentType)
+                        <span class="text-danger">*</span>
+                    </label>
 
                     <select asp-for="PaymentType"
                             id="PaymentType"
@@ -87,7 +96,10 @@
 
 
                 <div class="form-field form-field-full">
-                    <label asp-for="Title" class="form-label"></label>
+                    <label asp-for="Title" class="form-label">
+                        @Html.DisplayNameFor(m => m.Title)
+                        <span class="text-danger">*</span>
+                    </label>
 
                     <input asp-for="Title"
                            class="form-control" />
@@ -110,8 +122,10 @@
             <div class="form-grid form-grid-3">
 
                 <div class="form-field">
-                    <label asp-for="PeriodStartDate"
-                           class="form-label"></label>
+                    <label asp-for="PeriodStartDate" class="form-label">
+                        @Html.DisplayNameFor(m => m.PeriodStartDate)
+                        <span class="text-danger">*</span> 
+                    </label>
 
                     <input asp-for="PeriodStartDate"
                            class="form-control"
@@ -121,8 +135,10 @@
 
 
                 <div class="form-field">
-                    <label asp-for="PeriodEndDate"
-                           class="form-label"></label>
+                    <label asp-for="PeriodEndDate" class="form-label">
+                        @Html.DisplayNameFor(m => m.PeriodEndDate)
+                        <span class="text-danger">*</span>
+                    </label>
 
                     <input asp-for="PeriodEndDate"
                            class="form-control"
@@ -154,8 +170,10 @@
             <div class="form-grid">
 
                 <div class="form-field">
-                    <label asp-for="RequestLetterNo"
-                           class="form-label"></label>
+                    <label asp-for="RequestLetterNo" class="form-label">
+                        @Html.DisplayNameFor(m => m.RequestLetterNo)
+                        <span class="text-danger">*</span>
+                    </label>
 
                     <input asp-for="RequestLetterNo"
                            class="form-control" />
@@ -163,8 +181,10 @@
 
 
                 <div class="form-field">
-                    <label asp-for="RequestLetterDate"
-                           class="form-label"></label>
+                    <label asp-for="RequestLetterDate" class="form-label">
+                        @Html.DisplayNameFor(m => m.RequestLetterDate)
+                        <span class="text-danger">*</span>
+                    </label>
 
                     <input asp-for="RequestLetterDate"
                            class="form-control"
@@ -206,8 +226,10 @@
             <div class="form-grid">
 
                 <div class="form-field">
-                    <label asp-for="ProposedAmount"
-                           class="form-label"></label>
+                    <label asp-for="ProposedAmount" class="form-label">
+                        @Html.DisplayNameFor(m => m.ProposedAmount)
+                        <span class="text-danger">*</span>
+                    </label>
 
                     <input asp-for="ProposedAmount"
                            class="form-control" />
