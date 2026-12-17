@@ -8,6 +8,8 @@ public class AppDbContext : DbContext
         
     }
 
+    public DbSet<PersonalInfo> PersonalInfos { get; set; }
+    public DbSet<UserPermission> UserPermissions { get; set; }
     public DbSet<Contract> Contracts {get; set;}
     public DbSet<ProgressPayment> ProgressPayments { get; set;}
     // Retained only for legacy source compatibility; Payment is excluded from the EF model below.
@@ -21,6 +23,11 @@ public class AppDbContext : DbContext
     {
         // Prevent the legacy DbSet and navigation from rediscovering the retired entity.
         modelBuilder.Ignore<Payment>();
+        modelBuilder.Entity<PersonalInfo>(entity =>
+        {
+            entity.HasNoKey();
+            entity.ToView("VpersonalTehranBushehr");
+        });
 
         modelBuilder.Entity<Contract>(entity =>
         {

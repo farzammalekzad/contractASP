@@ -3,7 +3,10 @@ using ContractInvoice.Api.Model;
 using ContractInvoice.Api.Services;
 using ContractInvoice.Api.ViewModels;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 
+
+[Authorize(Policy = "Module:Payments")]
 public class PaymentsController(IPaymentDocumentService service) : Controller
 {
     [HttpGet]

@@ -3,7 +3,9 @@ using ContractInvoice.Api.Model;
 using ContractInvoice.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.AspNetCore.Authorization;
 
+[Authorize(Policy = "Module:ProgressPayments")]
 public class ProgressPaymentsController : Controller
 {
     private readonly IProgressPaymentService _progressPaymentService;

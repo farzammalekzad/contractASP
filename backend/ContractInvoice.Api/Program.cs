@@ -1,9 +1,24 @@
 ﻿using ContractInvoice.Api.Model;
 using ContractInvoice.Api.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authentication.Negotiate;
+using Microsoft.AspNetCore.Authorization;
+using ContractInvoice.Api.Services.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddAuthorization();
+builder.Services
+    .AddAuthentication(NegotiateDefaults.AuthenticationScheme)
+    .AddNegotiate();
+builder.Services.AddSingleton<
+    IAuthorizationPolicyProvider,
+    ModulePermissionPolicyProvider>();
+builder.Services.AddScoped<
+    IAuthorizationHandler,
+    ModulePermissionHandler>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddControllersWithViews();
@@ -19,6 +34,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     )
 );
 
+builder.Services.AddScoped<IPermissionService, PermissionService>();
 
 var app = builder.Build();
 
@@ -35,6 +51,8 @@ app.MapGet("/api/health", () =>
 .WithName("HealthCheck");
 
 app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseStaticFiles();
 app.MapControllerRoute(
     name: "default",
