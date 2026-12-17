@@ -1,3 +1,4 @@
+@using ContractInvoice.Api.Services
 @using System.Globalization
 @model ContractInvoice.Api.Model.Contract
 
@@ -28,7 +29,7 @@
                 ("موضوع قرارداد", ShowText(Model.Topic)),
                 ("کد پروژه", ShowText(Model.ProjectCode)),
                 ("سال قرارداد", ShowText(Model.ContractYear)),
-                ("نوع قرارداد", ShowText(Model.Type)),
+                ("نوع قرارداد", ContractTypeMapper.ToDisplay(Model.Type)),
                 ("وضعیت قرارداد", ShowText(Model.Status)),
                 ("فعال بودن", Model.Active ? "فعال" : "غیرفعال"),
                 ("نام کارفرما", ShowText(Model.PrincipalName)),

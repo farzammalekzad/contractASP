@@ -21,6 +21,7 @@ public class ContractService
     {
         // 1. Validate contract information
         ValidateContract(contract);
+        contract.Type = ContractTypeMapper.ToDatabase(contract.Type);
 
         // 2. Check duplicate contract number
         var exists = _context.Contracts
@@ -79,7 +80,7 @@ public class ContractService
         ValidateContract(updatedContract);
 
         // Prevent changing a referenced revenue contract's type
-        if (existingContract.Type == "درآمدی" &&
+        if (existingContract.Type == "INCOME" &&
             updatedContract.Type != "درآمدی")
         {
             bool hasRelatedContracts = _context.Contracts.Any(c =>
@@ -119,7 +120,7 @@ public class ContractService
         existingContract.EblaghLetterDate =
             updatedContract.EblaghLetterDate;
 
-        existingContract.Type = updatedContract.Type;
+        existingContract.Type = ContractTypeMapper.ToDatabase(updatedContract.Type);
 
         existingContract.ContractNoRelation =
             updatedContract.ContractNoRelation;
@@ -240,7 +241,7 @@ public class ContractService
 
             bool exists = _context.Contracts.Any(c =>
                 c.ContractNo == contract.ContractNoRelation &&
-                (c.Type == "درآمدی" || c.Type == "داخلی") &&
+                (c.Type == "INCOME" || c.Type == "INTERNAL") &&
                 c.ContractNo != contract.ContractNo);
 
             if (!exists)

@@ -1,3 +1,4 @@
+@using ContractInvoice.Api.Services
 @model IEnumerable<ContractInvoice.Api.Model.Contract>
 
 @{
@@ -159,6 +160,7 @@
 
                     @foreach (var item in Model)
                     {
+                        var displayType = ContractTypeMapper.ToDisplay(item.Type);
                         <tr>
 
                             <td>
@@ -174,22 +176,22 @@
                             </td>
 
                             <td>
-                                @if (item.Type == "درآمدی")
+                                @if (displayType == "درآمدی")
                                 {
                                     <span class="badge badge-soft-success">
                                         درآمدی
                                     </span>
                                 }
-                                else if (item.Type == "هزینه‌ای")
+                                else if (displayType == "هزینه‌ای")
                                 {
                                     <span class="badge badge-soft-danger">
                                         هزینه‌ای
                                     </span>
                                 }
-                                else
+                                else if (displayType == "داخلی")
                                 {
-                                    <span class="badge badge-soft-secondary">
-                                        @item.Type
+                                    <span class="badge badge-soft-primary">
+                                        داخلی
                                     </span>
                                 }
                             </td>

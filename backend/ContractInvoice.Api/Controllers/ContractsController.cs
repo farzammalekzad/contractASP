@@ -110,7 +110,7 @@ public class ContractsController : Controller
             PrincipalId = contract.PrincipalId ?? 0,
             EblaghLetterNo = contract.EblaghLetterNo,
             EblaghLetterDate = contract.EblaghLetterDate,
-            Type = contract.Type,
+            Type = ContractTypeMapper.ToDisplay(contract.Type),
             ContractNoRelation =
                 contract.ContractNoRelation,
             OutSourcePrice = contract.OutSourcePrice,
@@ -206,7 +206,7 @@ public class ContractsController : Controller
     {
         ViewBag.RelatedContracts = new Microsoft.AspNetCore.Mvc.Rendering.SelectList(
             _contractService.GetAll()
-                .Where(c => c.Type == "درآمدی" || c.Type == "داخلی")
+                .Where(c => c.Type == "INCOME" || c.Type == "INTERNAL")
                 .OrderBy(c => c.ContractNo)
                 .Select(c => new
                 {
