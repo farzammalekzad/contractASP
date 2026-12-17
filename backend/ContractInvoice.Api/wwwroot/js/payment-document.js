@@ -85,8 +85,8 @@
         const searchInput = document.getElementById('contract-search');
 
         const contractTypeMap = {
-            'دریافت از کارفرما': 'درآمدی',
-            'پرداخت به پیمانکار': 'هزینه‌ای'
+            'دریافت از کارفرما': 'INCOME',
+            'پرداخت به پیمانکار': 'COST'
         };
 
         const requiredType = contractTypeMap[typeSelect.value] || '';

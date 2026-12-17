@@ -237,8 +237,8 @@ public class PaymentDocumentService : IPaymentDocumentService
             .ToList();
 
         var expectedContractType = documentType == "دریافت از کارفرما"
-            ? "درآمدی"
-            : "هزینه‌ای";
+            ? "INCOME"
+            : "COST";
 
         if (contracts.Count != ids.Length ||
             contracts.Any(c => c.ContractType != expectedContractType))
@@ -271,8 +271,8 @@ public class PaymentDocumentService : IPaymentDocumentService
             .ToList();
 
         var expectedContractType = documentType == "دریافت از کارفرما"
-            ? "درآمدی"
-            : "هزینه‌ای";
+            ? "INCOME"
+            : "COST";
 
         if (contracts.Count != ids.Length ||
             contracts.Any(c => c.Type != expectedContractType))

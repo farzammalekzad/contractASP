@@ -93,7 +93,7 @@ public class AppDbContext : DbContext
             entity.HasIndex(p => p.PaymentReferenceNo).IsUnique();
             entity.Property(p => p.PaymentDate).HasMaxLength(20).IsRequired();
             entity.Property(p => p.Description).HasMaxLength(500).IsRequired(false);
-            entity.Property(p => p.TotalAmount).HasPrecision(18, 2);
+            entity.Property(p => p.TotalAmount).HasPrecision(19, 0);
             entity.Property(p => p.RowVersion).IsRowVersion();
         });
 
@@ -109,11 +109,11 @@ public class AppDbContext : DbContext
                 table.HasCheckConstraint("CK_PaymentAllocations_ForeignMission", "[ForeignMission] >= 0");
             });
 
-            entity.Property(p => p.AllocatedAmount).HasPrecision(18, 2);
+            entity.Property(p => p.AllocatedAmount).HasPrecision(19, 0);
             entity.Property(p => p.AllocationType).HasConversion<int>();
-            entity.Property(p => p.VatReceivable).HasPrecision(18, 2).HasDefaultValue(0m);
-            entity.Property(p => p.RadiationAllowance).HasPrecision(18, 2).HasDefaultValue(0m);
-            entity.Property(p => p.ForeignMission).HasPrecision(18, 2).HasDefaultValue(0m);
+            entity.Property(p => p.VatReceivable).HasPrecision(19, 0).HasDefaultValue(0m);
+            entity.Property(p => p.RadiationAllowance).HasPrecision(19, 0).HasDefaultValue(0m);
+            entity.Property(p => p.ForeignMission).HasPrecision(19, 0).HasDefaultValue(0m);
 
             entity.HasIndex(p => new { p.PaymentDocumentId, p.ProgressPaymentId }).IsUnique();
             entity.HasIndex(p => p.ProgressPaymentId);
@@ -150,15 +150,15 @@ public class AppDbContext : DbContext
             });
 
             entity.Property(p => p.GoodPerformance)
-                .HasPrecision(18, 2)
+                .HasPrecision(19, 0)
                 .HasDefaultValue(0m);
 
             entity.Property(p => p.InsuranceDeposit)
-                .HasPrecision(18, 2)
+                .HasPrecision(19, 0)
                 .HasDefaultValue(0m);
 
             entity.Property(p => p.ObligationsDeposit)
-                .HasPrecision(18, 2)
+                .HasPrecision(19, 0)
                 .HasDefaultValue(0m);
 
             entity.HasIndex(p => new
