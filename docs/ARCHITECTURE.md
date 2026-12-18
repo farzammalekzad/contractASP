@@ -1,31 +1,37 @@
-# Architecture
+﻿# Architecture
+
+Reviewed 2026-12-18. This is a concise guide; [SYSTEM_ARCHITECTURE.md](../SYSTEM_ARCHITECTURE.md) owns the comprehensive architecture and [the review report](../backend/ContractInvoice.Api/CODE_REVIEW_REPORT.md) records defects and uncertainty.
 
 ## Application shape
 
-This is one .NET 10 ASP.NET Core MVC project. Razor Views are the implemented frontend; there is no SPA, React, TypeScript, Blazor, or separate frontend project. `Program.cs` registers controllers with views, EF Core SQL Server, Swagger, and scoped services. Swagger is enabled only in Development. Static files, the conventional MVC route, and attribute-routed controllers are mapped. There is no global exception-handling middleware or centralized error view.
+One .NET 10 MVC/Razor project, with EF Core SQL Server, scoped application services, Data Protection, Negotiate authentication and dynamic module authorization. No SPA or separate frontend build. Swagger is Development-only. No application global exception handler or automatic migration execution is configured.
 
 ```text
-Browser -> MVC controller -> DTO/model validation -> service -> AppDbContext -> SQL Server
-    ^                                                                    |
-    +---------------- Razor view / redirect / model errors -------------+
+HTTP -> routing/authentication/declared authorization -> controller -> input validation
+     -> service -> EF Core -> SQL Server -> view/display model, redirect or JSON
+Attachments -> controller/metadata context + storage service/filesystem
 ```
 
-MVC controllers are `HomeController`, `ContractsController`, `ProgressPaymentsController`, and `PaymentsController`. Posts use anti-forgery validation. `ContractController` and `TestController` are secondary attribute-routed APIs; `/api/health` is a minimal endpoint.
+MVC controllers are Home, Contracts, Principals, ProgressPayments, Payments and ContractAttachments. Contract and Test are secondary attribute-routed APIs; api/health is static liveness. Main MVC mutations use antiforgery. ContractAttachments accesses EF directly; it is an existing boundary, not a reason to introduce a repository layer incidentally.
 
 ## Services, data, and validation
 
-`ContractService`, `IProgressPaymentService`/`ProgressPaymentService`, and `IPaymentService`/`PaymentService` are scoped. Controllers map DTOs to entities; services enforce relationship existence, uniqueness, allowed progress-payment types, and non-negative amounts. `AppDbContext` owns `Contracts`, `ProgressPayments`, and `Payments` and configures indexes, column limits/precision, and `Restrict` foreign keys.
+ContractService, PrincipalService, storage, IProgressPaymentService and IPaymentDocumentService are scoped. Payment/invoice mutation methods use fresh contexts and explicit transactions. PaymentService/IPaymentService remain inactive. PaymentPersistence coordinates ordered invoice/header locks, validates money and classifies expected SQL failures. DTOs and payment display records are separate from entities in the main workflows; Principal create binds an entity graph directly, an identified risk.
 
-DTO annotations provide MVC/API model validation. Contract DTOs require core identity fields and bound the code length; progress-payment DTOs additionally cover positive IDs/numbers, type pattern, relevant lengths, and monetary ranges. Payment DTOs cover parent, date presence, and non-negative amount. Several entity/database length constraints are not mirrored by Contract/Payment DTO annotations, so database/service failures remain possible for oversized optional inputs.
+CurrentUserService maps Windows Identity.Name to the keyless personnel view. PermissionService queries UserPermissions; ModulePermissionPolicyProvider/Handler enforce Module:Contracts, Module:ProgressPayments and Module:Payments. There is no fallback policy, role UI or permission administrator. Principals, ContractAttachments and Contract API lack module enforcement.
+
+AppDbContext maps principals, dbo.Header contracts, dbo.invoice statements, attachments, PaymentDocuments, PaymentAllocations, PaymentContractAllocations, the personnel view and UserPermissions. Runtime monetary precision/nullability and identity entities differ from the migration snapshot. Approved payment precision remains decimal(18,2); current zero-scale mappings are a conflict, not a new approved standard.
 
 ## MVC versus API mapping
 
-MVC contract create/edit explicitly maps all current contract fields. Progress-payment and payment MVC paths map their full DTOs. Edit views post to `Edit`, not `Create`.
-
-The singular `/api/Contract` controller exposes GET, GET by ID, POST, PUT, and DELETE, but POST/PUT map only `ContractCode`, `Title`, and `Amount`; the remaining fields accepted by the contract DTOs are ignored. Its DELETE also does not translate the service's child-progress-payment `InvalidOperationException`, unlike the MVC flow. Treat API and MVC behavior as intentionally different current behavior until a separately approved API change.
+MVC contract create awaits the asynchronous service and maps PrincipalId. API POST returns the Task without awaiting it and uses Task.Id as its route ID; API POST/PUT omit PrincipalId despite service validation requiring an active principal. API GET by ID returns the tracked entity/attachment graph, risking JSON cycles. API DELETE catches expected InvalidOperationException but not the newer direct-allocation FK failure. Review these as specific defects, not an intentional three-field API contract.
 
 ## UI conventions and delete flow
 
-The shared layout sets Persian RTL (`lang="fa" dir="rtl"`), loads Bootstrap RTL/Vazirmatn/icons/custom CSS, and renders the persistent sidebar. Sidebar links use the current controller to indicate the active area. List views use tables and Bootstrap modal confirmations; Details views use cards; Create/Edit views use compact, sectioned forms. All six Create/Edit views render the shared jQuery unobtrusive-validation partial.
+The shared layout preserves Persian RTL, local Bootstrap/icons/font/custom CSS and Jalali datepicker; shared jQuery validation loads from CDNs. Sidebar visibility is not permission enforcement. Lists/details/forms use existing cards, compact sections and validation feedback. Contract/invoice deletes normally use modal POSTs and TempData; payments use a full aggregate review page with confirmation and RowVersion.
 
-Contract and progress-payment list pages render TempData `SuccessMessage` and `ErrorMessage` alerts. Their services pre-check children before delete, and MVC catches the resulting `InvalidOperationException`, redirects to Index, and reports the outcome. Payment deletion redirects directly without a TempData confirmation alert. Legacy GET `Delete/{id}` views still exist, but list-page modal POSTs are the normal UI path.
+Payment partials cover header, invoice rows, contract rows and document display. Support endpoints return decimal strings, while saved totals are recalculated on the server. New contract advisory sums use Number in JavaScript and can disagree with decimal save validation. Payment lists are paged but filters are page-local; other module lists are mostly unbounded. See the report for invalid-input preservation, precision and query concerns.
+
+## Audit and diagnostics
+
+Invoices record server-derived creator/editor personnel codes and UTC timestamps; contracts only creator code; attachments only upload time. There is no full audit history. Payment persistence logs warnings and returns structured failures; other exception paths are inconsistent. Authentication, schema provisioning, TLS/proxy configuration, storage durability and concurrency remain deployment/test concerns, not proven by a successful build.

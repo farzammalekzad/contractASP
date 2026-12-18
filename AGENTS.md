@@ -10,12 +10,12 @@ Read these documents according to the task:
 - [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md): dated implementation status, evidence, limitations, and verification backlog.
 - [PAYMENT_MODULE_ANALYSIS.md](PAYMENT_MODULE_ANALYSIS.md): **detailed authoritative specification for payment module design and approved business rules**. Its original baseline observations and proposed-phase wording are historical; use DEVELOPMENT_STATUS for implementation/deployment status. Do not reinterpret historical defects as approved behavior.
 
-Older README and `docs/` documents contain stale descriptions; consult the discrepancy register in DEVELOPMENT_STATUS. Source establishes what currently exists; approved requirements establish intended behavior. Report conflicts rather than silently changing requirements. Keep detailed module specifications out of this file.
+README and `docs/` guides were reconciled during the 2026-12-18 audit; consult DEVELOPMENT_STATUS for dated evidence and the discrepancy register, and backend/ContractInvoice.Api/CODE_REVIEW_REPORT.md for findings. Source establishes what currently exists; approved requirements establish intended behavior. Report conflicts rather than silently changing requirements. Keep detailed module specifications out of this file.
 
 ## Verified stack and structure
 
 - Single `backend/ContractInvoice.Api/ContractInvoice.Api.csproj`: .NET 10, ASP.NET Core MVC/Razor, nullable reference types and implicit usings enabled.
-- EF Core SQL Server and Design 10.0.12; Swashbuckle 10.1.0. Bootstrap 5 RTL, Bootstrap Icons, Vazirmatn, Jalali datepicker, custom CSS, and plain JavaScript.
+- EF Core SQL Server and Design 10.0.12; Negotiate Windows Authentication 10.0.16; Swashbuckle 10.1.0. Bootstrap 5 RTL, Bootstrap Icons, Vazirmatn, Jalali datepicker, custom CSS, and plain JavaScript.
 - `Controllers/`: MVC actions and secondary attribute-routed APIs; `DTOs/`: input contracts; `ViewModels/`: presentation contracts; `Model/`: entities; `Services/` and `Interfaces/`: application behavior/contracts; `Data/`: EF configuration; `Migrations/`: migration history/snapshot; `Views/`: Razor; `wwwroot/`: static assets; `Program.cs`: composition and routing.
 - No SPA or separate frontend build is established. The root npm manifest does not define an application build/test pipeline.
 
@@ -29,15 +29,15 @@ Older README and `docs/` documents contain stale descriptions; consult the discr
 
 ## Database, money, and dates
 
-- `AppDbContext` owns EF relationships, column mappings, precision, indexes, and constraints. `ProgressPayment` maps to `invoice`; preserve its explicit legacy column mappings.
+- `AppDbContext` owns EF relationships, column mappings, precision, indexes, and constraints. Contract maps to `dbo.Header`; `ProgressPayment` maps to `dbo.invoice` with legacy column names. Runtime model/snapshot drift includes monetary precision, nullability and identity entities; inspect source and the approved target rather than assuming they match.
 - Preserve required relationships and restricted financial deletes. Attachment metadata currently has a cascade FK; do not assume this also deletes physical files.
-- Use C# `decimal` and established `decimal(18,2)` mappings for monetary values. Payment amounts are IRR (Rial), never implicitly Toman. Enforce two-decimal precision without silent rounding; keep the six allocation financial fields independent of allocation totals.
+- Approved payment rules require C# `decimal`, SQL `decimal(18,2)`, IRR (Rial), no implicit Toman conversion, two-decimal precision without silent rounding, and six independent financial fields excluded from allocation totals. Current runtime `decimal(19,0)` mappings and newer contract-level allocations conflict with those rules. Report and obtain explicit resolution of these conflicts; do not silently change either requirements or implementation during unrelated work.
 - Server calculations are authoritative. Transfer monetary values as decimal strings where required by the payment frontend; do not use JavaScript floating-point arithmetic for financial authority.
 - Preserve Persian `lang="fa" dir="rtl"`, Bootstrap 5 RTL, two-decimal payment displays, and Jalali date strings. Reuse the existing datepicker; do not convert business dates to Gregorian storage. Technical timestamps such as attachment upload time may use UTC DateTime.
 
 ## Security and diagnostics
 
-- No application authentication, Identity, role/policy authorization, or authentication/authorization middleware is currently configured. Anti-forgery and Data Protection are not access control. Do not claim endpoints are protected or invent identity conventions; authentication changes require an explicit design/task.
+- Windows Authentication via Negotiate, authentication/authorization middleware, and Module:Contracts, Module:ProgressPayments and Module:Payments MVC policies are configured. CurrentUserService maps Windows account names through the external personnel view and PermissionService queries UserPermissions. Contract API, Principals and ContractAttachments lack authorization attributes and no fallback policy exists. There is no Identity/role-management or permission administration UI. Do not claim universal protection; anti-forgery and Data Protection are not access control. Authentication/authorization changes require an explicit design/task.
 - Never commit or log credentials, connection strings, review tokens, or unnecessary sensitive data. Preserve upload size/extension validation, generated stored filenames, and path containment checks. File extension checks do not establish malware safety.
 - Use `ILogger` for useful server diagnostics and safe user-facing messages. Payment persistence failures currently log warnings. Swagger is Development-only; `/api/health` is a liveness response, not a database readiness probe. Global exception handling and a comprehensive audit trail are not established.
 

@@ -1,98 +1,141 @@
 ﻿# System architecture
 
-Source review date: 2026-10-31. This document describes verified repository architecture, not an independently inspected deployment. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for deployment/test evidence and outstanding work, [AGENTS.md](AGENTS.md) for development instructions, and [PAYMENT_MODULE_ANALYSIS.md](PAYMENT_MODULE_ANALYSIS.md) for authoritative payment design and approved business rules.
+Source review date: **2026-12-18**, baseline `33d93e2`. This document describes the inspected implementation, not an independently inspected deployment. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for build/deployment evidence, [AGENTS.md](AGENTS.md) for development instructions, [CODE_REVIEW_REPORT.md](backend/ContractInvoice.Api/CODE_REVIEW_REPORT.md) for findings with source lines, and [PAYMENT_MODULE_ANALYSIS.md](PAYMENT_MODULE_ANALYSIS.md) for approved payment rules. Where source conflicts with those rules, this document describes the conflict without approving a rule change.
 
 ## Application and solution structure
 
-The application is a single .NET 10 ASP.NET Core Web project at `backend/ContractInvoice.Api/ContractInvoice.Api.csproj`. No separate solution file, domain/data assemblies, SPA, or frontend application project was found. Despite its `Api` name, its primary experience is server-rendered MVC/Razor.
+The application is a single .NET 10 ASP.NET Core Web project at `backend/ContractInvoice.Api/ContractInvoice.Api.csproj`. No solution file, separate domain/data assemblies, SPA, or frontend application project was found. Despite its Api name, the primary experience is server-rendered Persian RTL MVC/Razor.
 
 | Location | Responsibility |
 | --- | --- |
-| `Program.cs` | DI registration, SQL Server provider, Data Protection, MVC/API routing, static files, Development Swagger, health endpoint. |
-| `Controllers/` | HTTP request binding, DTO/entity mapping, validation responses, Razor view selection, redirects, and JSON support endpoints. |
-| `DTOs/` | Form/API input contracts and annotations; payment inputs carry allocations, review state, and concurrency values. |
-| `ViewModels/` | Payment document form/list/details/delete and progress-payment history presentation contracts. |
-| `Model/` | EF entities and AllocationType enum; also retained legacy Payment source. |
-| `Services/`, `Interfaces/` | Business validation and persistence orchestration; payment service contracts use the Services namespace despite the Interfaces folder. |
-| `Data/AppDbContext.cs` | DbSets and EF mappings, indexes, precision, checks, and deletion behavior. |
-| `Migrations/` | Forward migrations, generated designers, and current model snapshot. |
-| `Views/` | Razor pages and shared partials/layout. |
-| `wwwroot/` | Bootstrap RTL, icons, font, Jalali datepicker, custom CSS, payment JavaScript. |
-| `Properties/`, application settings | Launch/configuration inputs; deployment values are environment-specific and are not reproduced here. |
-| root documents and `docs/` | Development instructions and specifications; older docs have known discrepancies listed in DEVELOPMENT_STATUS. |
+| `Program.cs` | DI, SQL Server, Negotiate authentication, module authorization, Data Protection, routing, static files, Development Swagger, liveness. |
+| `Controllers/` | HTTP binding, explicit mapping, validation responses, view selection, redirects, support JSON and secondary APIs. |
+| `DTOs/` | Form/API input contracts; payment inputs include both allocation collections, review state and concurrency values. |
+| `ViewModels/` | Payment form/list/details/delete and invoice history display contracts. |
+| `Model/` | Business entities, personnel/permission records, AllocationType, retained inactive Payment source. |
+| `Services/`, `Interfaces/` | Business validation/persistence, storage, current-user lookup, authorization policies; some interface namespaces differ from folder location. |
+| `Data/AppDbContext.cs` | Runtime model, mappings, indexes, precision, checks, relationships and delete behavior. |
+| `Migrations/` | Ten migrations, generated designers, snapshot; these do not fully match the runtime model. |
+| `Views/`, `wwwroot/` | Razor forms/partials/layout; Bootstrap RTL, icons, fonts, Jalali datepicker, custom CSS and plain JavaScript. |
+| Settings and `Properties/` | Environment configuration and local HTTP launch profile. |
+| Root documents, `docs/` | Current architecture/status, approved specification, concise module guides and review report. |
 
-The project references EF Core SQL Server/Design 10.0.12 and Swashbuckle SwaggerGen/SwaggerUI 10.1.0. Nullable reference types and implicit usings are enabled. Root `package.json` contains a `git` package dependency but no established frontend build/test scripts.
+Direct NuGet references: Negotiate 10.0.16, EF Core SQL Server/Design 10.0.12, Swashbuckle SwaggerGen/SwaggerUI 10.1.0. Nullable references and implicit usings are enabled. Root package.json declares a git package but no frontend build/test scripts. Shared validation scripts load from CDNs; most other UI assets are local. These version statements describe checked-in references, not an assertion that dependencies are current or safe.
 
 ## Layers, dependencies, and request flow
 
 ```text
-Browser
-  -> MVC route/controller
-  -> input binding and ModelState / explicit DTO mapping
-  -> application service (validation and business behavior)
-  -> AppDbContext / EF Core SQL Server provider
-  -> SQL Server
-  <- entity/result -> display model -> Razor view, redirect, or JSON response
+Browser -> routing -> Negotiate -> endpoint authorization (where declared)
+        -> MVC/API input binding and validation -> service -> EF Core -> SQL Server
+        <- Razor/display model, redirect, structured result, or JSON
+Attachments: controller -> EF metadata + storage service -> filesystem
 ```
 
-These are logical layers within one assembly, not enforced clean-architecture boundaries. Services reference entities and EF; some payment query methods return presentation records. ContractAttachmentsController directly accesses AppDbContext for metadata and uses ContractAttachmentStorageService for file operations. Other controllers primarily use application services.
+Layers are logical boundaries within one assembly. Controllers primarily use services. ContractAttachmentsController directly accesses AppDbContext and delegates files to ContractAttachmentStorageService. Payment query services return some display records. No repository layer, messaging bus, background processor, or distributed cache is established.
 
-`Program.cs` registers scoped ContractService, PrincipalService, ContractAttachmentStorageService, IProgressPaymentService/ProgressPaymentService, and IPaymentDocumentService/PaymentDocumentService. It registers AppDbContext using `ConnectionStrings:DefaultConnection` and adds ASP.NET Core Data Protection. Legacy IPaymentService/PaymentService is not registered.
+DI uses scoped AppDbContext, ContractService, PrincipalService, storage service, IProgressPaymentService, IPaymentDocumentService, ICurrentUserService, IPermissionService and authorization handler; the dynamic policy provider is singleton. Payment operations and invoice writes create fresh contexts from the configured DbContextOptions. Legacy IPaymentService/PaymentService is not registered, and EF ignores Payment and the old invoice navigation.
 
-Main routes use `{controller=Home}/{action=Index}/{id?}`. MVC controllers cover Home, Contracts, Principals, ProgressPayments, Payments, and ContractAttachments. Attribute-routed `/api/Contract` remains a secondary contract API. `/api/Test` returns a greeting; `/api/health` returns a static liveness response. Swagger is enabled only when the hosting environment is Development. Startup contains no automatic migration application.
+The default route is `{controller=Home}/{action=Index}/{id?}`. Attribute-routed `/api/Contract` is a secondary contract API, `/api/Test` is a greeting, and `/api/health` is static liveness. Swagger is enabled only in Development. No startup migration application occurs.
 
 ## Domain and persistence
 
-| Principal | Dependent | Relationship and database behavior |
+| Parent | Dependent | Current runtime mapping and deletion |
 | --- | --- | --- |
-| Principal | Contract | Required PrincipalId FK; restricted deletion. Contract also carries denormalized PrincipalName. |
-| Contract | ProgressPayment | Required ContractId FK; restricted deletion. |
-| Contract | ContractAttachment | Required ContractId FK; cascade deletion of metadata. Physical files are separate resources. |
-| PaymentDocument | PaymentAllocation | Required PaymentDocumentId FK; restricted deletion; service explicitly deletes details and header together. |
-| ProgressPayment | PaymentAllocation | Required ProgressPaymentId FK; restricted deletion. |
+| Principal | Contract | Nullable PrincipalId in current entity; service requires an active principal; restricted FK. Snapshot still has required PrincipalId. |
+| Contract (`dbo.Header`) | ProgressPayment (`dbo.invoice`) | Required ContractId; restricted deletion. |
+| Contract | ContractAttachment | Required ContractId; metadata cascades; physical files do not. |
+| PaymentDocument | PaymentAllocation | Required document FK; restricted deletion; service deletes aggregate explicitly. |
+| ProgressPayment | PaymentAllocation | Required invoice FK; restricted deletion. |
+| PaymentDocument | PaymentContractAllocation | Required document FK; restricted deletion. |
+| Contract | PaymentContractAllocation | Required contract FK; restricted deletion. |
 
-PaymentDocument and ProgressPayment are connected through allocations. A document can span contracts; allocations derive contract identity from their progress payment rather than duplicating it. Contract related-number fields are service-validated references, not an additional configured self-referencing EF foreign key.
+```mermaid
+erDiagram
+    Principal o|--o{ Contract : "runtime optional FK; service required"
+    Contract ||--o{ ProgressPayment : contains
+    Contract ||--o{ ContractAttachment : has
+    ProgressPayment ||--o{ PaymentAllocation : receives
+    PaymentDocument ||--o{ PaymentAllocation : contains
+    PaymentDocument ||--o{ PaymentContractAllocation : contains
+    Contract ||--o{ PaymentContractAllocation : receives
+```
 
-ProgressPayment maps to SQL table `invoice` with explicit legacy column names, including `No`, `Type`, `RequestPrice`, and `ApprovedPrice`. It retains a denormalized Header_ContractNo, while the actual Contract relationship establishes ownership. ContractNo and document PaymentReferenceNo have unique indexes; progress payments have a unique `(ContractId, PaymentNo)` index; allocations have a unique `(PaymentDocumentId, ProgressPaymentId)` index.
+A saved document must have at least one invoice or contract allocation in the current service. The diagram does not encode that either/or aggregate rule. This differs from the original approved invoice-allocation-only design.
 
-The active model includes principals, contracts, attachments, progress payments, documents, and allocations. A legacy `Payments` DbSet declaration and `ProgressPayment.Payments` navigation remain in source, but `Ignore<Payment>()` and ignored navigation configuration exclude them from the EF model. Their presence is not evidence of an active legacy table/workflow.
+ContractNo and PaymentReferenceNo have unique indexes. Invoice `(ContractId, PaymentNo)`, invoice allocation `(PaymentDocumentId, ProgressPaymentId)`, and direct allocation `(PaymentDocumentId, ContractId)` are unique. Principal-name uniqueness is checked only in the service. Related contract numbers are service-validated strings, not a configured self-FK. Contract PrincipalName and invoice Header_ContractNo are denormalized display/reference fields.
 
-Financial columns use decimal precision as configured in AppDbContext, including payment `decimal(18,2)`. Payment checks constrain positive document/allocation amounts, valid allocation modes, and nonnegative independent fields. Cross-row balance rules remain service responsibilities. Business dates remain strings using the Jalali conventions; attachment UploadedAt is a UTC technical timestamp.
+Invoices retain explicit legacy columns: No, Type, InvoiceStartDte, InvoiceEndDte, OceRequestLetterNo/Date, PrincipalApprovedLetterNo/Date, RequestPrice, ApprovedPrice and Header_ContractNo. Contract numbers permit 50 characters but the duplicated invoice field permits only 30, an identified mismatch.
+
+**Money conflict:** current AppDbContext configures decimal(19,0) for contract, invoice and payment amounts. PaymentPersistence still validates decimal(18,2), the approved specification requires two decimals without rounding, and the snapshot retains decimal(18,2) outside contract amounts. Do not treat integer storage as an approved rule or assume the deployed schema matches either source representation. Payment amounts are IRR, never implicitly Toman.
+
+Business dates remain Jalali strings. PaymentDocumentService validates them with PersianCalendar and normalizes Persian/Arabic digits. Contract/invoice date validation is less complete. Technical upload and invoice audit timestamps use UTC DateTime.
 
 ## Payment persistence and concurrency architecture
 
-PaymentDocumentService owns aggregate writes and returns PaymentServiceResult values with error codes/messages and refreshed previews. It creates a fresh AppDbContext per execution from injected options. PaymentPersistence centralizes SQL Server locking, monetary validation, grouped allocation totals, and expected persistence failure classification.
+PaymentDocumentService owns aggregate create/edit/delete and PaymentServiceResult errors. PaymentPersistence centralizes money checks, grouped invoice allocation totals, SQL failure classification and parameterized locks. Transactions use ReadCommitted. Document edit/delete locks the header and checks the submitted rowversion before locking affected invoices in ascending ID order. Edits lock the union of old/proposed invoice targets. Invoice writes lock the invoice without later taking document locks. Header updates advance rowversion even for detail-only edits.
 
-Source uses explicit ReadCommitted transactions and parameterized `UPDLOCK, HOLDLOCK` reads. Document edits/deletes lock the header before sequential ascending invoice-ID locks; edits include old and proposed targets. ProgressPayment mutations lock the invoice without acquiring document locks afterward. Validation reads follow locking. Header rowversion is checked for stale operations and advanced for detail-only edits.
+Full previews use purpose-specific Data Protection, a 30-minute expiry, invoice identity, amount, and edit document/version binding. Saving a new/reselected Full amount requires explicit confirmation and matching fresh available balance. Unchanged Full rows preserve their saved amounts. Partial values must be positive and no greater than availability. Approval cannot be cleared/reduced below allocated totals, and invoice identity/deletion is protected while allocations exist. These controls need real SQL Server concurrency verification.
 
-Full preview confirmation uses a purpose-specific Data Protector, expiry, progress-payment identity, amount, and edit document/version binding. MVC passes tokens and confirmation separately from amounts. All saved financial decisions remain server-side. The implementation and its limits are recorded in DEVELOPMENT_STATUS; lock correctness under actual competing sessions remains a verification task. Do not duplicate or amend detailed payment business rules here.
+Current payment documents have two directions: receipt from principal (`دریافت از کارفرما`) requires INCOME contracts; payment to contractor (`پرداخت به پیمانکار`) requires COST contracts. INTERNAL contracts are rejected. Invoice rows carry VatReceivable, RadiationAllowance and ForeignMission, excluded from invoice balance. Contract rows carry GoodPerformance, InsuranceDeposit and ObligationsDeposit; their sum consumes document total. Current totals are:
+
+```text
+Invoice remaining = ApprovedAmount - sum(invoice AllocatedAmount)
+Document allocated = sum(invoice AllocatedAmount)
+                   + sum(contract GoodPerformance + InsuranceDeposit + ObligationsDeposit)
+Document unallocated = TotalAmount - Document allocated
+```
+
+The direct-contract structure, changed totals and contract-only documents conflict with the approved payment specification; no superseding approval was found. The audit does not resolve that conflict. Stored balances are not duplicated as summary columns.
 
 ## Frontend architecture
 
-The shared Razor layout uses `lang="fa" dir="rtl"`, Bootstrap 5 RTL, Bootstrap Icons, Vazirmatn/custom CSS, sidebar navigation, and the Jalali datepicker (`data-jdp`, Latin digit output configured). There is no React/TypeScript/SPA runtime. Existing modules use cards, responsive tables, forms, validation messages, and some modal deletion flows; payment deletion now has a full document review page.
+The shared layout uses `lang="fa" dir="rtl"`, Bootstrap RTL, icons, Vazirmatn/custom CSS, navigation and Jalali datepicker with Latin-digit date output. No SPA runtime exists. Contract and invoice lists use confirmation modals; payment deletion uses a full document review with explicit confirmation and rowversion.
 
-Payment views use the PaymentDocument display/form models and shared `_Form`, `_Allocation`, and `_Document` partials. Inputs bind under `Input.*`; edit/delete forms carry RowVersion. `payment-document.js` manages dynamic allocation rows, contract filtering, duplicate selection prevention, explicit preview requests, confirmation state, and advisory totals.
+Payment forms use Input-prefixed DTOs, `_Form`, `_Allocation`, `_ContractAllocation` and `_Document` partials. JavaScript manages row identities, filtering, previews, confirmation resets, duplicate invoice selection and advisory totals. Server responses format money as decimal strings and final persistence recalculates using C# decimal. However, the newer contract-row advisory total uses JavaScript Number, causing precision/preview discrepancies; it is not the final saved authority. Invalid contract-row number inputs are not fully ModelState-aware.
 
-Eligible-selection, preview, and totals actions return UI support JSON. Monetary response values are formatted as decimal strings, and totals are calculated by the service, not JavaScript. Expected failures preserve form input; stale edits/deletes require an explicit reload/review rather than silently substituting a newer version. ProgressPayment details display allocation history and link to document IDs and preselected document creation.
+Payment lists are paged (100 default, maximum 200), but their search only filters the loaded DOM page. Other lists largely load all records. Payment forms issue per-row history/preview queries; the detail query includes two sibling collections. These are scalability risks pending measurement. Some invoice list/delete displays still use N0 while payment/detail views use N2.
 
 ## Authentication, authorization, validation, and diagnostics
 
-No authentication scheme, ASP.NET Core Identity registration, user/role/policy architecture, authentication/authorization middleware, or authorization attributes were found in the inspected application. This is a current gap, not an implicit public-access policy or evidence of a protected deployment. Hosting/network protections were not inspected.
+Windows Authentication is implemented through `AddAuthentication(...).AddNegotiate()`, UseAuthentication and UseAuthorization. CurrentUserService strips the domain from Identity.Name and looks up NetworkUserName in the keyless `VpersonalTehranBushehr` SQL view, returning HrmPersonelCode/FullName. PermissionService requires a personnel code and an allowed UserPermissions row for the requested module. No Identity membership system or role hierarchy is present.
 
-MVC writes use anti-forgery tokens. Data Protection protects payment review payloads; neither mechanism authenticates users. DTO annotations, ModelState, service validations, and SQL constraints provide complementary validation. Payment services translate expected persistence failures into structured outcomes; other services use exceptions handled by controllers. A global exception handler/centralized error page is not configured in Program.cs.
+| Endpoint group | Application authorization |
+| --- | --- |
+| Contracts MVC | `Module:Contracts` |
+| ProgressPayments MVC | `Module:ProgressPayments` |
+| Payments MVC, including JSON helpers | `Module:Payments` |
+| Home/TestPermission | Authenticated user; probes Contracts permission |
+| Contract API, Principals, ContractAttachments | No authorization attribute/fallback enforcement |
+| Home/Index, api/Test, api/health, static assets | No declared endpoint access restriction |
 
-PaymentDocumentService uses ILogger warnings for mapped persistence failures. A comprehensive audit log or production observability pipeline is not established in source. Framework logging destinations, retention, external monitoring, and deployment-specific log access remain unverified.
+A host may additionally require login, but that was not verified and does not replace module permissions. No permission-management UI, seed/bootstrap mechanism, or checked-in personnel-view DDL exists. Current runtime UserPermissions is absent from migrations/snapshot. Identity uniqueness, grant/deny semantics, provisioning and endpoint coverage need review. Antiforgery and Data Protection are not access control.
 
-Attachment upload metadata is stored in SQL Server; file bodies use the configured filesystem path. The storage service checks size and extension, creates generated names under contract folders, and validates path containment when resolving stored files. Download streams files as application/octet-stream. The upload controller attempts file cleanup after failed persistence; this is not a distributed transaction between filesystem and database. There is no verified malware scanning or authenticated download authorization.
+Most main MVC writes map DTOs explicitly and validate antiforgery tokens. Principal create binds an entity graph directly. The secondary contract API omits PrincipalId and does not await asynchronous creation, so it is not equivalent to MVC CRUD. Its entity responses may contain attachment cycles.
 
-## Migration and deployment strategy
+Invoice create/edit derives audit identity on the server and writes timestamps. Contracts record creator personnel code only; payments/principals have no comparable audit metadata. Uploads record time but not user. No comprehensive immutable audit trail exists. This does not revoke the approved development payment hard-delete policy.
 
-Migration history and the snapshot live alongside the application. The currently checked-in chain starts at `20261025191908_InitialContractInvoiceSchema` and ends at `20261030175050_ReplacePaymentsWithPaymentDocumentsAndAllocations`; the complete sequence and evidence are in DEVELOPMENT_STATUS.
+Payment failures log warnings and return safe structured errors. Other modules use ModelState/TempData and expected exceptions, with uneven unexpected-error handling/logging. No global exception middleware/error page is configured. Liveness does not verify SQL, permissions or storage readiness.
 
-Use reviewed, targeted forward migrations for approved schema changes; preserve unrelated tables and applied migration files. Separate migration generation/review from application. Database changes and destructive operations require explicit authorization under AGENTS. The payment replacement discards legacy payment data by dropping Payments; a Down migration restores structure, not lost records. It must not be treated as a general database reset recipe.
+## Migration and deployment boundaries
 
-The user reports successful application of the payment migration in Development and successful manual application operation. No database inspection was performed for this documentation. Production topology, environment-specific migration histories, SQL isolation configuration, backups, CI/CD, TLS/reverse proxy configuration, attachment volume durability, and Data Protection key persistence/sharing are not verified.
+The checked-in chain runs from `20261025191908_InitialContractInvoiceSchema` through `20261209094951_UpdateHeaderTable`. See [database guide](docs/DATABASE.md) for all ten migrations and data-impact concerns. The chain does not provision every current runtime dependency; model/snapshot drift is an open finding, not proof of actual database drift.
+
+Applied migrations remain immutable. Generate/review targeted forward migrations only for approved changes; application requires separate explicit target approval. The legacy payment replacement drops Payments, the contract-allocation migration drops three financial columns without transfer, and the Header migration changes contract money scale. A Down operation cannot recover discarded values. No migration/database command was executed by this audit.
+
+Historical Development deployment/manual-success reports are preserved in DEVELOPMENT_STATUS and do not verify newer migrations, Windows-auth deployment, production schema, SQL isolation, external view ownership, backups, TLS/proxy configuration, file durability or Data Protection key sharing.
+
+## Configuration, build and execution
+
+From repository root, with the .NET 10 SDK and existing restored packages:
+
+```powershell
+dotnet build backend/ContractInvoice.Api/ContractInvoice.Api.csproj --no-restore
+node --check backend/ContractInvoice.Api/wwwroot/js/payment-document.js
+dotnet run --project backend/ContractInvoice.Api/ContractInvoice.Api.csproj --no-restore
+```
+
+If dependencies are missing, restore is a separate setup operation. The audit installed/restored nothing. Configure `ConnectionStrings__DefaultConnection`, `FileStorage__ContractAttachmentsPath`, and a positive `FileStorage__MaxFileSizeMB` through approved environment settings; checked-in maximum is 20 MB. The HTTP profile uses localhost:5266 and Development. Running authenticated modules also needs host/domain Negotiate support, the personnel view, permission table/grants and a compatible schema. Do not publish connection values or credentials, and do not automatically apply migrations to make startup succeed.
 
 ## Future work versus current architecture
 
-Automated SQL Server integration/concurrency tests, authentication/authorization, centralized exception handling, stronger deployment/observability controls, and reconciliation of older documentation are pending verification/design work. They are not implemented architecture and are not authorized merely by being listed here. Consult DEVELOPMENT_STATUS for the evidence-backed backlog.
+The current build succeeds with warnings; there is no automated test suite. Priority work is endpoint authorization, schema/precision/rule reconciliation, safe migration review, API corrections, dependency remediation and real SQL Server tests. Audit design, error handling, storage lifecycle, validation consistency, performance measurement and operational hardening remain separate approved tasks. See the review report for severity, confidence and exact source references; no fixes were implemented in this documentation pass.

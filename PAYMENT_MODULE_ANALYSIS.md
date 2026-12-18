@@ -1,4 +1,8 @@
-# Payment Module Redesign — Final Implementation-Ready Analysis
+﻿# Payment Module Redesign — Final Implementation-Ready Analysis
+
+> **Implementation/status notice — 2026-12-18 audit:** This document retains the approved payment requirements and its original historical analysis. Statements below about the old Payment model, absent authentication, future implementation phases, old working-tree changes and prior task boundaries describe that earlier analysis, not the current checkout. The document redesign and Negotiate/module permissions now exist in source. Use [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) and [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for current implementation and verification evidence.
+>
+> **Unresolved source-versus-requirement conflicts:** Current code adds document direction, contract-level allocations, and contract-only documents; moves GoodPerformance/InsuranceDeposit/ObligationsDeposit to those rows and includes their sum in document totals; and configures runtime decimal(19,0) while validators and much of the migration snapshot retain decimal(18,2). These differ from this document's approved six independent fields, allocation structure and two-decimal rules. No superseding approval was found. The audit records these conflicts without modifying or reopening the approved rules; see findings R02-R05 in [CODE_REVIEW_REPORT.md](backend/ContractInvoice.Api/CODE_REVIEW_REPORT.md). This notice does not authorize implementation, migration or data changes.
 
 ## 1. Executive summary
 
