@@ -1,0 +1,259 @@
+# Code Review Report
+
+Audit date: **2026-12-18**. Source baseline: commit `33d93e2` (working tree initially clean). Scope: static repository audit and Markdown changes only. Paths in findings are relative to `backend/ContractInvoice.Api/` unless explicitly prefixed with `../../`. Line numbers refer to the unchanged source at this baseline.
+
+## 1. Executive Summary
+
+The application is a single .NET 10 MVC/Razor application with SQL Server persistence and a Persian RTL interface. Windows Authentication **is implemented** through Negotiate, with database-backed module permissions on three MVC controllers. The older documentation's statement that authentication is absent is incorrect for this checkout.
+
+The payment workflow has useful transactional, locking, preview-confirmation, and rowversion protections. However, authorization is incomplete across alternate endpoints, the runtime EF model differs from the migration snapshot, and current monetary mappings conflict with the approved two-decimal policy. New contract-level allocations also change the approved six-field accounting semantics. These conflicts require explicit resolution, not silent documentation approval of changed requirements.
+
+This report records **29 findings: 0 Critical, 10 High, 15 Medium, 3 Low, and 1 Improvement**. Severity reflects consequence and exposure, not coding style. No compromise, production data loss, or deployment-wide anonymity was demonstrated. The no-restore build succeeded after an approved retry outside the failing sandbox: **0 errors and 25 warnings**. No automated test pass is claimed.
+
+## 2. Project Overview
+
+The application manages principals, contracts, attachments, progress-payment statements, payment documents, and two allocation collections. Authentication maps a Windows username to personnel data in `VpersonalTehranBushehr`; authorization queries `UserPermissions`. There is no Identity account system, role editor, permission administration screen, or general audit-event store in the inspected source.
+
+See [System architecture](../../SYSTEM_ARCHITECTURE.md), [Development status](../../DEVELOPMENT_STATUS.md), and the [approved payment specification](../../PAYMENT_MODULE_ANALYSIS.md). Existing comprehensive architecture documentation is retained and updated; a duplicate `PROJECT_DOCUMENTATION.md` is unnecessary.
+
+## 3. Current Architecture
+
+Requests normally follow controller -> DTO/model validation -> service -> EF Core -> SQL Server. These are logical layers in one assembly. Attachment metadata is accessed directly by its controller, while file storage is delegated to a storage service. Contract and principal services use the request-scoped context; payment and progress-payment writes create a fresh context and transaction.
+
+Startup registers Negotiate, a dynamic `Module:` policy provider, a permission handler, current-user and permission services, business services, SQL Server, Data Protection, MVC, and Swagger. Authentication and authorization middleware are ordered after routing. There is no fallback authorization policy, automatic migration execution, configured global exception handler, or application HTTPS redirection/HSTS. Hosting controls remain unverified.
+
+Payment transactions use ReadCommitted, parameterized `UPDLOCK, HOLDLOCK` reads, document-first locking for edits/deletes, ascending invoice locks, and header rowversion checks. Full previews are protected for 30 minutes and bound to the invoice, amount, and edit document/version. These mechanisms were reviewed statically, not proven under competing SQL Server sessions.
+
+## 4. Solution and Project Structure
+
+| Location | Responsibility |
+| --- | --- |
+| `ContractInvoice.Api.csproj`, `Program.cs` | Single net10.0 web project and composition root; no solution file or second application project found. |
+| `Controllers/` | Eight controllers: Home, Contracts, Contract API, Principals, ProgressPayments, Payments, ContractAttachments, Test. |
+| `Services/`, `Interfaces/` | Business rules, persistence, Windows-personnel mapping, permission policies, storage, and retained inactive payment service. |
+| `Model/`, `DTOs/`, `ViewModels/` | EF entities, form/API inputs, payment display contracts. |
+| `Data/`, `Migrations/` | Runtime EF model, ten migration classes, designers, snapshot. |
+| `Views/`, `wwwroot/` | Razor forms/lists/details, shared RTL layout, plain payment JavaScript, CSS, vendored UI assets. |
+| `appsettings*.json`, `Properties/launchSettings.json` | Logging, SQL connection, file storage, HTTP Development launch profile. Connection values are not reproduced. |
+| Repository root, `docs/` | Ten existing first-party Markdown documents, package manifest/lock; no established npm application scripts or CI test pipeline. |
+
+Inventory and review covered all first-party module folders, controller/service contracts, entities, input contracts, startup/configuration, migration operations and model metadata, Razor binding/validation/navigation, and custom payment JavaScript. Generated designers were inspected for schema metadata; vendored/minified libraries, fonts, generated build outputs, and dependency internals were not subjected to a line-by-line security audit. No database or running browser session was inspected.
+
+## 5. Key Implemented Features
+
+- Contract MVC CRUD, active-principal selection, immutable contract numbers, Persian/display-to-English/storage contract types, related-contract rules, and server-derived creator personnel code.
+- Principal list/create/edit; no principal deletion workflow.
+- Attachment upload/download with 20 MB configured maximum, extension allowlist, generated filenames, containment checks, SQL metadata, and filesystem storage.
+- Progress-payment CRUD, four Persian types, advance number zero, approval-based status, creator/editor timestamps and personnel codes, and allocation-aware mutation/deletion guards.
+- Payment document CRUD with unique references, Jalali date validation, Full/Partial allocations, independent invoice ancillary fields, direct contract allocations, transactional deletion, previews, confirmation, and stale-version rejection.
+- Paged payment lists, allocation history, server decimal calculations, and JSON support endpoints.
+- Negotiate authentication and module policies for Contracts, ProgressPayments, and Payments; permission enforcement is not universal.
+
+## 6. Strengths of the Current Implementation
+
+The MVC/service structure is understandable and avoids unnecessary infrastructure. Main workflows explicitly map inputs. MVC mutations use antiforgery validation. Payment SQL is parameterized, aggregate changes are transactional, uniqueness has database enforcement, and financial relationships use restricted deletes. Full amounts are recalculated only through the review flow, while unchanged Full allocations preserve saved amounts. Payment failures return structured recoverable results. Payment views encode normal text, and embedded option JSON uses the default JSON encoder. Attachment storage uses generated names and serves downloads as attachments with an octet-stream content type.
+
+## 7. Identified Issues and Risks
+
+**Confirmed defect** means a source-established inconsistency or failing conditional path; it does not mean the path was reproduced in a deployed application. **Risk** means an observed implementation has a consequence dependent on data, hosting, concurrency, or binding behavior requiring verification. **Improvement** means a recommended capability or maintenance change without asserting a present functional failure. Confidence is High or Medium; deployment-dependent outcomes are explicitly limited.
+
+Critical is reserved for demonstrated severe unrestricted compromise or similarly immediate impact; none is established here. High findings should be resolved or explicitly accepted before release. Medium findings affect integrity, reliability, security assumptions, or scalability. Low findings affect usability or maintenance. Recommendations are proposals only; no fixes were implemented.
+
+## 8. Issue Summary Table
+
+| ID | Issue | Severity | Affected File | Status |
+| --- | --- | --- | --- | --- |
+| R01 | Alternate endpoints omit authorization | High | `Program.cs:10`; `Controllers/ContractController.cs:8` | Confirmed defect |
+| R02 | Runtime model and migration baseline diverge | High | `Data/AppDbContext.cs:11`; `Migrations/AppDbContextModelSnapshot.cs:165` | Confirmed defect |
+| R03 | Two-decimal validation versus zero-scale persistence | High | `Data/AppDbContext.cs:79`; `Services/PaymentPersistence.cs:51` | Confirmed defect |
+| R04 | Contract allocations conflict with approved accounting rules | High | `Services/PaymentDocumentService.cs:321` | Confirmed requirements conflict |
+| R05 | Allocation migration drops financial values without transfer | High | `Migrations/20261115192627_AddPaymentContractAllocations.cs:25` | Risk; data impact unverified |
+| R06 | Contract API does not await asynchronous creation | High | `Controllers/ContractController.cs:53` | Confirmed defect |
+| R07 | Contract API omits required principal mapping | Medium | `Controllers/ContractController.cs:119` | Confirmed defect |
+| R08 | API returns cyclic EF entity graphs | Medium | `Controllers/ContractController.cs:37` | Confirmed conditional defect |
+| R09 | Contract deletion omits direct allocation guard | Medium | `Services/ContractService.cs:166` | Confirmed conditional defect |
+| R10 | Principal creation accepts a persistence graph | High | `Controllers/PrincipalsController.cs:31` | Risk; crafted binding untested |
+| R11 | Contract type edits can invalidate financial/reference rules | Medium | `Services/ContractService.cs:97` | Confirmed conditional defect |
+| R12 | Stale non-document edits can overwrite newer changes | Medium | `Services/ProgressPaymentService.cs:54` | Risk; concurrency untested |
+| R13 | Attachment lifecycle leaves orphaned files | Medium | `Services/ContractAttachmentStorageService.cs:86` | Confirmed conditional defect |
+| R14 | Validation differs across DTOs, services, and schema | Medium | `DTOs/ContractFieldsDto.cs:18`; `Data/AppDbContext.cs:81` | Confirmed defect |
+| R15 | Principal uniqueness is only a precheck | Medium | `Services/PrincipalService.cs:35` | Risk; race untested |
+| R16 | Personnel identity and permission keys are ambiguous | Medium | `Services/CurrentUserService.cs:30`; `Model/UserPermission.cs:5` | Risk; directory data unverified |
+| R17 | Audit coverage is partial | Medium | `Model/PaymentDocument.cs:5`; `Services/ContractService.cs:111` | Improvement; requirements decision |
+| R18 | Inconsistent exception handling and diagnostics | Medium | `Program.cs:39`; `Controllers/ContractAttachmentsController.cs:87` | Confirmed gap / operational risk |
+| R19 | Query shape and synchronous unbounded reads limit scale | Medium | `Services/PaymentDocumentService.cs:528`; `Controllers/PaymentsController.cs:238` | Risk; performance unmeasured |
+| R20 | Advisory financial totals use JavaScript floating point | Medium | `wwwroot/js/payment-document.js:133` | Confirmed defect |
+| R21 | Contract-allocation inputs lose invalid submitted values | Medium | `Views/Payments/_ContractAllocation.cshtml:31` | Confirmed conditional defect |
+| R22 | No automated regression or SQL concurrency suite | High | `ContractInvoice.Api.csproj:9`; repository inventory | Confirmed verification gap |
+| R23 | Principal migration has no populated-data backfill | High | `Migrations/20261027185901_AddPrincipalsAndContractRelationship.cs:13` | Risk; target data unverified |
+| R24 | Deployment security and durability are unverified | Medium | `Program.cs:28`; `Properties/launchSettings.json:8` | Risk; hosting uninspected |
+| R25 | Inactive legacy code and duplicated forms remain | Improvement | `Services/PaymentService.cs:6`; `Views/ProgressPayments/_Form.cshtml:6` | Improvement |
+| R26 | Precision/localization is inconsistent in presentation | Low | `Views/ProgressPayments/Index.cshtml:166` | Confirmed defect |
+| R27 | Payment search filters only the loaded page | Low | `Views/Payments/Index.cshtml:218` | Confirmed limitation |
+| R28 | Build reports vulnerable transitive dependencies | High | `ContractInvoice.Api.csproj:9`; resolved build dependencies | Confirmed advisory exposure; exploitability unverified |
+| R29 | Contract creator input appears editable but is ignored | Low | `Views/Contracts/Edit.cshtml:192` | Confirmed UI inconsistency |
+
+## 9. Detailed Issue Analysis
+
+### R01 — Alternate endpoints omit authorization
+
+**High; confirmed defect; confidence High.** `Program.cs:10,53` registers authorization without a fallback policy. Only Contracts (`Controllers/ContractsController.cs:7`), ProgressPayments (`Controllers/ProgressPaymentsController.cs:8`), and Payments (`Controllers/PaymentsController.cs:9`) have module policies. The Contract API (`Controllers/ContractController.cs:8`), Principals (`Controllers/PrincipalsController.cs:6`), and attachment upload/download (`Controllers/ContractAttachmentsController.cs:9,22,112`) do not. This permits routes to bypass the corresponding MVC access rules at application level, including contract reads/deletes and file downloads. Antiforgery protects request origin, not permission. Hosting may independently require Windows login, but that does not supply module authorization. Define the intended endpoint/access matrix, apply appropriate policies including alternate entry points, explicitly identify public diagnostics, and test unauthenticated and denied-module requests. Do not equate missing `[Authorize]` with proven public Internet exposure.
+
+### R02 — Runtime model and migration baseline diverge
+
+**High; confirmed defect; confidence High.** `Data/AppDbContext.cs:11,26,79,103,119,159` adds personnel/permission entities and zero-scale monetary mappings. The latest snapshot has no `PersonalInfo` or `UserPermission`, retains decimal(18,2) outside contract amounts (`Migrations/AppDbContextModelSnapshot.cs:165,229,294,373`), and retains required `PrincipalId`/`CreatedAt` (`:70,380`) while current entities make them nullable (`Model/ContractModel.cs:21`, `Model/ProgressPayment.cs:22`). Current invoice mapping explicitly specifies dbo; the snapshot does not. No checked-in DDL provisions the personnel view or permission table. A database built solely from migrations cannot supply the entire current application dependency set. Actual deployment might have manual objects; that was not checked. Compare the approved target's schema/history with the model, document externally owned view provisioning, and prepare only approved forward migrations. Do not rewrite applied history.
+
+### R03 — Two-decimal validation versus zero-scale persistence
+
+**High; confirmed defect; confidence High.** `Services/PaymentPersistence.cs:51` permits two decimals and rejects precision beyond decimal(18,2), while `Data/AppDbContext.cs:79,80,103,119,121,159` configures decimal(19,0) for invoice/payment money. Contract columns also use zero scale (`:43`), and the December migration changes those physical columns (`Migrations/20261209094951_UpdateHeaderTable.cs:53`). Fractional values accepted by services cannot round-trip under a zero-scale mapping; exact runtime conversion behavior and existing data loss were not tested. Validation, EF parameter metadata, snapshot, deployed schema, and approved precision must agree. Resolve the discrepancy with the owner and test fractional boundaries using SQL Server before changing mappings or converting data. Two-decimal approval remains authoritative until explicitly changed.
+
+### R04 — Contract allocations conflict with approved accounting rules
+
+**High; confirmed requirements conflict; confidence High.** `Model/PaymentContractAllocation.cs:4`, `Services/PaymentDocumentService.cs:321,420,468`, and `Controllers/PaymentsController.cs:260` move GoodPerformance, InsuranceDeposit, and ObligationsDeposit to contract rows, include them in document allocation totals, and allow contract-only documents. The approved specification (`../../PAYMENT_MODULE_ANALYSIS.md`, sections 6, 8, 9) places all six fields independently on invoice allocations and excludes all six from totals. Document type checks also add INCOME/COST eligibility and exclude INTERNAL (`Services/PaymentDocumentService.cs:222,253`). No superseding approved specification was found. Obtain the missing approved change record or a decision on reconciliation; document the current implementation separately from intended rules. Do not silently restore or endorse either behavior during this audit.
+
+### R05 — Allocation migration drops financial values without transfer
+
+**High; risk; confidence High in the operation, deployment impact unknown.** `Migrations/20261115192627_AddPaymentContractAllocations.cs:25` drops three populated-capable financial columns, then creates the replacement table at `:37`; no data-copy/aggregation step exists. Down recreates zero-valued columns rather than restoring old values. Applying it to nonempty financial data would discard those values. This is separate from the specifically approved historical disposal of legacy development Payments. Verify whether it was applied and whether nonzero values existed; inspect backups and obtain a retention/conversion decision. Prepare any approved recovery or forward remediation without editing applied migrations.
+
+A related upgrade gap is `Migrations/20261106083816_AddPaymentDocumentType.cs:13`: existing documents receive an empty Type default, which current service validation rejects (`Services/PaymentDocumentService.cs:411`). Determine an approved direction/backfill for historical documents, including any mixed contract types, instead of assuming they are immediately editable after the migration.
+
+### R06 — Contract API does not await asynchronous creation
+
+**High; confirmed defect; confidence High.** `Services/ContractService.cs:25` returns `Task<Contract>`, but `Controllers/ContractController.cs:53` stores that task in `result`, uses `result.Id` (the task identifier) in the Location route, and returns the task as the response body. The synchronous catch cannot correctly handle faults of the unawaited operation. A valid create can continue past action return; failures can surface during serialization, and the advertised ID is not the contract ID. Convert the action to an awaited async flow and verify success/failure response contracts after approval. This is a semantic defect even if compilation succeeds.
+
+### R07 — Contract API omits required principal mapping
+
+**Medium; confirmed defect; confidence High.** `Controllers/ContractController.cs:119` maps PrincipalName but never PrincipalId. `Services/ContractService.cs:208` requires an existing active principal. Thus otherwise valid API create/update input loses its principal selection and fails validation (create additionally suffers R06). MVC maps the ID correctly. Align the API input mapping with the service contract and add parity tests; do not describe the API as mapping only three fields, which is an obsolete finding.
+
+### R08 — API returns cyclic EF entity graphs
+
+**Medium; confirmed conditional defect; confidence High.** `Services/ContractService.cs:71` includes attachments using a tracked query, allowing EF relationship fixup to set each attachment's Contract navigation. `Controllers/ContractController.cs:37` returns that entity directly; `Program.cs:24` configures no cycle handling. A contract with attachments therefore exposes a cyclic graph to JSON serialization and can fail rather than returning details. Use an explicit response DTO/projection and verify attached versus unattached contracts. Avoid exposing persistence/navigation graphs as a blanket serialization workaround.
+
+### R09 — Contract deletion omits direct allocation guard
+
+**Medium; confirmed conditional defect; confidence High.** `Services/ContractService.cs:175,185` checks invoices and related contracts only, then calls SaveChanges at `:199`. Direct contract allocations are independently permitted (`Services/PaymentDocumentService.cs:420`) and have a restrictive FK (`Data/AppDbContext.cs:185`). A contract with direct allocations but no invoices reaches a database FK failure; MVC/API delete catches only InvalidOperationException. Financial records remain protected by the FK, but the user gets an unexpected failure. Add a matching business guard and translate concurrent constraint failures into a recoverable response.
+
+### R10 — Principal creation accepts a persistence graph
+
+**High; risk; confidence Medium.** `Controllers/PrincipalsController.cs:31` binds a Principal entity, including its settable Contracts collection (`Model/PrincipalModel.cs:31`), and `Services/PrincipalService.cs:44` adds the supplied entity graph directly. Crafted form binding may insert related contracts while bypassing ContractService business/audit validation; this path also lacks module authorization (R01). The exact binder/validation payload was not exercised. Use a scalar input DTO and construct the principal explicitly; verify navigation overposting with an authorized integration test.
+
+### R11 — Contract type edits can invalidate financial/reference rules
+
+**Medium; confirmed conditional defect; confidence High.** `Services/ContractService.cs:97` only protects changes away from referenced INCOME contracts, although related-contract validation accepts INTERNAL too (`:256`). It never checks payment documents before changing the contract type at `:137`. Existing receipt/disbursement allocations can become incompatible, and a referenced INTERNAL contract can become COST. Payment edit validation checks the union of old and proposed invoice IDs (`Services/PaymentDocumentService.cs:140,143`), which can even block removal of an incompatible old row. Define allowed type transitions with dependents, enforce them consistently and transactionally, and test removal/recovery paths. This report does not authorize changing business rules.
+
+### R12 — Stale non-document edits can overwrite newer changes
+
+**Medium; risk; confidence High in missing protection.** Contracts, principals, and invoices have no edit rowversion token (`Model/ContractModel.cs:4`, `Model/PrincipalModel.cs:6`, `Model/ProgressPayment.cs:3`). `Services/ProgressPaymentService.cs:57` serializes writes but does not detect stale forms; `ContractService.Update` and `PrincipalService.Update` overwrite fields similarly. Two users can lose each other's changes even though invoice allocation limits remain protected. Agree on conflict behavior, then add an approved concurrency strategy and real overlapping-session tests.
+
+### R13 — Attachment lifecycle leaves orphaned files
+
+**Medium; confirmed conditional defect; confidence High.** Contract deletion removes database metadata through cascade (`Data/AppDbContext.cs:210`) but never deletes physical files (`Services/ContractService.cs:197`). In addition, `Services/ContractAttachmentStorageService.cs:86,94` creates a file before copying completes; if copying throws, the caller never receives storedFileName, so its cleanup block (`Controllers/ContractAttachmentsController.cs:89`) cannot remove that partial file. Orphans consume storage and retain documents outside database lifecycle tracking. Define retention requirements, clean failed copies inside the storage operation, and use a recoverable coordinated deletion/reconciliation mechanism. Extension validation alone does not establish file-content safety; assess scanning requirements for the actual deployment.
+
+### R14 — Validation differs across DTOs, services, and schema
+
+**Medium; confirmed defect; confidence High.** Contract DTOs accept 50-character contract numbers (`DTOs/ContractFieldsDto.cs:8`), but invoice Header_ContractNo is limited to 30 (`Data/AppDbContext.cs:81`) and copied directly (`Services/ProgressPaymentService.cs:154`), so invoices for valid longer contract numbers fail persistence. Contract monetary ranges use the CLR decimal maximum (`DTOs/ContractFieldsDto.cs:18,54,59`) with no matching service precision/range check. Contract/invoice dates have presence/length checks but no calendar/order validation; payment dates do have PersianCalendar validation (`Services/PaymentDocumentService.cs:504`). Align contractual field limits and monetary validation, validate Jalali dates without changing string storage, and decide date ordering rules explicitly. Test crafted inputs as well as picker selections.
+
+### R15 — Principal uniqueness is only a precheck
+
+**Medium; risk; confidence High.** `Services/PrincipalService.cs:35,64` rejects duplicate names through Any queries but neither `Model/PrincipalModel.cs` nor `Data/AppDbContext.cs` supplies a unique name index. Concurrent requests can both pass and save duplicate names. If uniqueness is intended as the service states, agree normalization/collation rules and enforce them in the database with recoverable duplicate handling. Existing duplicate data and concurrent behavior were not queried.
+
+### R16 — Personnel identity and permission keys are ambiguous
+
+**Medium; risk; confidence Medium.** `Services/CurrentUserService.cs:30,34` strips the domain and uses FirstOrDefault on NetworkUserName in a keyless external view. Two domains with the same account name or duplicate view records can map to the wrong personnel record. `Model/UserPermission.cs:5` has no unique personnel/module key, and `Services/PermissionService.cs:25` grants access if any matching row is allowed, even if another row denies it. There is no permission administration/provisioning workflow. Validate directory uniqueness, choose a stable domain-qualified identity or SID mapping, document grant/deny semantics, and add appropriate constraints only after inspecting existing data. The dynamic policy also lacks an explicit RequireAuthenticatedUser (`Services/Authorization/ModulePermissionPolicyProvider.cs:26`); today missing Identity.Name fails closed, but identity verification should be explicit in the future design.
+
+### R17 — Audit coverage is partial
+
+**Medium; improvement; confidence High.** Progress payments have server-assigned creator/editor personnel codes and UTC timestamps (`Controllers/ProgressPaymentsController.cs:87,145`; `Services/ProgressPaymentService.cs:45,81`). Contracts record creator code on create only (`Services/ContractService.cs:37`); payments, allocations, and principals lack creator/editor metadata, attachments record only upload time, and no append-only event history exists. This limits attribution but is not evidence that the explicitly approved development hard-delete policy is wrong. Decide the required audit scope and retention, preserve server-derived identity, and design any additional history under a separate approved task.
+
+### R18 — Inconsistent exception handling and diagnostics
+
+**Medium; confirmed gap / operational risk; confidence High.** `Program.cs:39` has no application global exception handler. Personnel lookup failures and UnauthorizedAccessException are not handled by create/edit catches (`Controllers/ProgressPaymentsController.cs:81,140`); principal persistence can throw uncaught errors. Contract write exceptions are flattened without logging (`Services/ContractService.cs:60,157`), progress-payment translation drops diagnostic context (`Services/ProgressPaymentService.cs:191`), and upload/cleanup exceptions are swallowed (`Controllers/ContractAttachmentsController.cs:87,99`). Payment persistence does log warnings safely to server diagnostics (`Services/PaymentDocumentService.cs:551`), but Display can throw on inconsistent stored totals (`Controllers/PaymentsController.cs:272`). Establish consistent recoverable error results, centralized unexpected-error responses, and structured server diagnostics without exposing SQL details or tokens to users.
+
+### R19 — Query shape and synchronous unbounded reads limit scale
+
+**Medium; risk; confidence High in query shapes, performance impact unmeasured.** Contract, principal, personnel, and invoice lists materialize entire datasets (`Services/ContractService.cs:22`, `PrincipalService.cs:20`, `CurrentUserService.cs:67`, `ProgressPaymentService.cs:19`). Payment lists are paged but load two sibling collections (`PaymentDocumentService.cs:528`), risking join row multiplication. Edit/form rendering performs history and locked preview calls per row (`Controllers/PaymentsController.cs:101,238`), each with fresh context/queries. Most DB work is synchronous. Measure representative query plans, row counts, locks, and latency; use bounded SQL projections, batched summaries, and appropriate async/cancellation or split-query strategies based on evidence. Do not add a repository layer as a presumed remedy.
+
+### R20 — Advisory financial totals use JavaScript floating point
+
+**Medium; confirmed defect; confidence High.** `wwwroot/js/payment-document.js:133` sums three contract fields with Number before sending them to the server. For example, 0.1 plus 0.2 can become 0.30000000000000004 and fail the server's two-decimal validator; large supported values also lose precision. Zero contract sums are omitted from this preview, while final save validates each row sum as positive (`Services/PaymentDocumentService.cs:321,381`). Final save recalculates from original decimal fields, so this is not evidence of client-authoritative persisted accounting. Send individual decimal strings for server summation and align advisory validation with save behavior.
+
+### R21 — Contract-allocation inputs lose invalid submitted values
+
+**Medium; confirmed conditional defect; confidence High.** `Views/Payments/_ContractAllocation.cshtml:31,39,47` renders values directly from decimal model properties instead of ModelState-aware helpers. A malformed submitted decimal produces a binding error and a default/model value; the returned form replaces the user's invalid text, unlike `_Allocation.cshtml` which uses Html.TextBox. Use ModelState-aware inputs and field-level messages and verify all rows survive invalid binding and service failures. No browser scenario was run.
+
+### R22 — No automated regression or SQL concurrency suite
+
+**High; confirmed verification gap; confidence High.** Inventory found one web csproj, no test project, no test SDK, and no automated test pipeline. `Controllers/TestController.cs:8` is only a greeting endpoint. Locking, rowversion, money storage, API/MVC behavior, authorization, migrations, and rollback therefore have no checked-in automated proof. Prioritize a separately approved SQL Server test environment, competing-session financial tests, endpoint-policy tests, and regression tests for R03/R06/R07/R09. A build, in-memory provider, or historical manual success cannot establish these properties.
+
+### R23 — Principal migration has no populated-data backfill
+
+**High; risk; confidence High.** `Migrations/20261027185901_AddPrincipalsAndContractRelationship.cs:13` adds a required PrincipalId before creating an empty Principals table and adding the FK at `:44`, with no backfill mapping. An upgrade from a populated pre-principal schema is unsafe and may fail, even if an empty fresh database succeeds. Inspect authorized target data/history, map old contracts to valid principals, and prepare a reviewed upgrade/recovery path without rewriting an applied migration. No target database was accessed.
+
+### R24 — Deployment security and durability are unverified
+
+**Medium; risk; confidence High in source facts, Medium in deployment consequences.** `Properties/launchSettings.json:8` defines HTTP Development only. `Program.cs` does not configure HTTPS/HSTS, durable/shared Data Protection keys, centralized exception handling, or readiness checks; `/api/health` is static liveness. `appsettings.json:13` assumes a machine-local attachment path. Proxy/IIS Windows-auth configuration, domain trust, SPNs, TLS, key storage, file ACLs/backups, SQL privileges, and scale-out storage are not supplied as verified deployment evidence. Document and verify these controls in the actual hosting environment; do not assume their absence in source means they are absent at the host.
+
+### R25 — Inactive legacy code and duplicated forms remain
+
+**Improvement; confidence High.** PaymentService/IPaymentService, legacy Payment DTOs/model/DbSet, and navigation remain but are unregistered/ignored. `Views/ProgressPayments/_Form.cshtml:6` contains obsolete English types and is not referenced by active create/edit views. Create/edit forms and mapping code repeat some logic. These increase maintenance confusion but do not prove active legacy payments or invalid active type options. Remove or clearly quarantine dead code and consolidate only behaviorally identical pieces in a focused approved cleanup.
+
+### R26 — Precision/localization is inconsistent in presentation
+
+**Low; confirmed defect; confidence High.** Invoice list/delete displays use N0 (`Views/ProgressPayments/Index.cshtml:166,170`; `Delete.cshtml:54`) while details/payment screens use N2. Fractional approved values can be hidden from users even though accepted by current validators. Expected service errors are often English in Persian forms. Payment dates normalize Persian/Arabic digits (`Services/PaymentDocumentService.cs:507`), but no comparable custom money normalization/localization setup was found. Align display precision with approved rules, localize recoverable messages, and test decimal binding under supported host cultures/digit formats; do not change monetary units implicitly.
+
+### R27 — Payment search filters only the loaded page
+
+**Low; confirmed limitation; confidence High.** `Views/Payments/Index.cshtml:218` filters DOM rows while `Controllers/PaymentsController.cs:13` fetches only the requested page. A matching document on another page is not found, and filters are not carried by paging links (`Views/Payments/Index.cshtml:195,205`). Label filters as page-local or implement server filtering before paging with preserved query state.
+
+### R28 — Build reports vulnerable transitive dependencies
+
+**High; confirmed advisory exposure, exploitability unverified; confidence High.** The executed build reports Microsoft.OpenApi 2.3.0 with NU1903 and System.Security.Cryptography.Pkcs 9.0.11 with NU1902/NU1903. The linked advisories were checked during this audit: [OpenAPI circular-reference denial of service](https://github.com/advisories/GHSA-v5pm-xwqc-g5wc), [PKCS moderate denial of service](https://github.com/advisories/GHSA-2fmv-rv2c-59x7), and [PKCS high denial of service](https://github.com/advisories/GHSA-846f-f764-76mx). Package presence does not establish an exploitable application path; Swagger is Development-only, and no attack was tested. Trace transitive dependency origins and affected API reachability, then perform an approved compatible upgrade and regression run. No packages were changed or restored.
+
+Related maintenance improvements: root package.json declares `git` without application scripts; shared validation uses remote CDN scripts without integrity attributes (`Views/Shared/_ValidationScriptsPartial.cshtml:1`). Establish a deliberate dependency/asset delivery policy and inspect the npm dependency's necessity before removal.
+
+### R29 — Contract creator input appears editable but is ignored
+
+**Low; confirmed UI inconsistency; confidence High.** `Views/Contracts/Edit.cshtml:192` renders an editable LogSavePersonalCode input. `Controllers/ContractsController.cs:279` does not map it and ContractService.Update does not alter it. The creator cannot be changed through this MVC field, which is correct for server-derived attribution, but the interface misleadingly invites an edit. Show creator information as display-only and distinguish it from any future last-editor metadata.
+
+## 10. Recommended Improvements and Priorities
+
+1. **Before release:** close alternate authorization paths (R01/R10), resolve model/schema/precision and approved-rule conflicts (R02-R04), inspect migration data exposure (R05/R23), correct API async behavior (R06/R07), and assess/remediate vulnerable dependencies (R28).
+2. **Before relying on financial concurrency:** establish SQL Server integration tests (R22), verify actual schema, test stale edits/overlapping allocations/rollback, and cover type-change and direct-allocation deletion paths (R09/R11/R12).
+3. **Next reliability pass:** explicit API projections, validation alignment, recoverable errors, attachment cleanup, identity/permission keys, decimal previews, and form recovery (R08/R13-R16/R18/R20/R21).
+4. **Measured hardening:** decide audit scope, document hosting controls, measure query cost, and then address UI/dependency/legacy maintenance (R17/R19/R24-R29).
+
+## 11. Items Requiring Developer Decisions
+
+- Is there a later approved specification for document direction, contract-level allocations, and integer money? Preserve the existing approved rules until that evidence or a new explicit decision exists.
+- Which endpoints/modules may be public, and is access module-wide or action/record-specific? How are personnel and permission records provisioned and administered?
+- Who owns the external personnel view and its domain uniqueness guarantees? Is UserPermissions externally managed or application-migrated?
+- Which migration IDs were applied in each environment, and did financial values exist before destructive/scale-changing migrations? What backups and retention requirements apply?
+- Which audit fields/events are required beyond the current invoice metadata? Approved development hard deletion is not automatically revoked by a proposed audit trail.
+- What are the deployment topology, TLS/Windows-auth setup, key persistence, shared file storage, recovery targets, and expected data volume?
+
+## 12. Build and Test Results
+
+| Command/check | Actual result |
+| --- | --- |
+| `git status --short` and repository inventory | Read-only execution outside the failing sandbox succeeded; initial tree was clean. |
+| `git log -1 --format='%h %s'` | Baseline `33d93e2`, “Implementing Created At and Updated At based on Active Directory in Database”. |
+| `dotnet build ContractInvoice.Api.csproj --no-restore` from the application directory | First attempt blocked before process creation: `helper_unknown_error: setup refresh had errors`. Approved retry outside the sandbox **succeeded**, exit 0, **25 warnings, 0 errors**, reported elapsed 7.40 seconds. No restore/install or source changes. |
+| `node --check wwwroot/js/payment-document.js` | **Passed**, no syntax diagnostics. This is not a browser or functional test. |
+| `dotnet test` | **Not run**: no test project/suite found. Running the web project with dotnet test would not prove tests exist or pass. |
+| SQL Server integration, migration application, browser/manual runtime tests | **Not run**. No database access, application launch, package installation, restore, or configuration changes performed. |
+
+The shell setup failure was an audit-environment limitation; the approved build retry resolved verification without changing application source or installing dependencies. Earlier DEVELOPMENT_STATUS records a historical build with 0 errors/8 warnings and reported Development smoke testing; these remain historical evidence. The build produced ordinary ignored bin/obj outputs; subsequent git status showed no tracked application changes. Final documentation-only diff/whitespace checks are recorded in DEVELOPMENT_STATUS.
+
+The **25 warnings** comprise three package advisory warnings (R28) and 22 nullable-reference warnings:
+
+- CS8601: `Controllers/ContractsController.cs` lines 120, 121, 124, 125, 128, 129; `Controllers/ProgressPaymentsController.cs` line 208 (one), 209 (three), 210 (one).
+- CS8604: `Controllers/PaymentsController.cs` lines 246 and 285 (three each); `Services/PaymentDocumentService.cs` line 28 (three).
+- CS8602: `Services/PaymentDocumentService.cs` lines 438 and 468.
+
+These warnings predate this Markdown-only change. Nullable entities are mapped into nonnullable inputs/display records, and CopyAndValidate checks collection counts conditionally then enumerates potentially null collections. MVC normalizes payment collections, but other service callers would need the same guarantee. Review actual null-handling contracts and test legacy/null data instead of suppressing warnings. Compiler warnings alone do not prove every indicated path fails at runtime.
+
+## 13. Overall Project Assessment
+
+The project has a workable MVC foundation and more substantial payment integrity controls than its old documentation indicated. Windows authentication and personnel-based permissions exist, but their endpoint coverage and provisioning are incomplete. Model drift, precision conflicts, migration data handling, and API defects prevent a defensible production-readiness conclusion from this source review alone.
+
+No C#, Razor, JavaScript, configuration, migration, schema, data, package, or business-rule changes were made. No commit or push was performed. Findings are bounded by source inspection and the stated build/syntax checks; deployed authentication behavior, actual SQL data/schema, concurrency, browser behavior, performance, dependency exploitability, and full dependency audit coverage remain unverified.
