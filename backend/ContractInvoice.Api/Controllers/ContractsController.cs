@@ -9,13 +9,16 @@ public class ContractsController : Controller
 {
     private readonly ContractService _contractService;
     private readonly PrincipalService _principalService;
+    private readonly ICurrentUserService _currentUserService;
 
     public ContractsController(
         ContractService contractService,
-        PrincipalService principalService)
+        PrincipalService principalService,
+        ICurrentUserService currentUserService)
     {
         _contractService = contractService;
         _principalService = principalService;
+        _currentUserService = currentUserService;
     }
 
     // INDEX
@@ -27,10 +30,16 @@ public class ContractsController : Controller
     // CREATE - GET
     
     [HttpGet]
-    public IActionResult Create()
+    public async Task<IActionResult> Create()
     {
+        ViewBag.CurrentUserFullName =
+            await _currentUserService.GetCurrentUserFullNameAsync()
+            ?? "کاربر شناسایی نشد";
+
         LoadRelatedContracts();
         LoadPrincipals();
+        await LoadPersonnel();
+
         return View(new CreateContractDto());
     }
     
@@ -38,12 +47,18 @@ public class ContractsController : Controller
     // CREATE - POST
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult Create(CreateContractDto dto)
+    public async Task<IActionResult> Create(CreateContractDto dto)
     {
         if (!ModelState.IsValid)
         {
+            ViewBag.CurrentUserFullName =
+                await _currentUserService.GetCurrentUserFullNameAsync()
+                ?? "کاربر شناسایی نشد";
             LoadRelatedContracts(dto.ContractNoRelation);
             LoadPrincipals(dto.PrincipalId);
+            await LoadPersonnel(
+                dto.ProjectManagerPersonelCode,
+                dto.SponsorPersonelCode);
             return View(dto);
         }
 
@@ -51,7 +66,7 @@ public class ContractsController : Controller
         {
             var contract = MapToContract(dto);
 
-            _contractService.Add(contract);
+            await _contractService.Add(contract);
 
             TempData["SuccessMessage"] =
                 "قرارداد با موفقیت ثبت شد.";
@@ -62,8 +77,14 @@ public class ContractsController : Controller
         {
             ModelState.AddModelError(
                 string.Empty, ex.Message);
+            ViewBag.CurrentUserFullName =
+                await _currentUserService.GetCurrentUserFullNameAsync()
+                ?? "کاربر شناسایی نشد";
             LoadRelatedContracts(dto.ContractNoRelation);
             LoadPrincipals(dto.PrincipalId);
+            await LoadPersonnel(
+                dto.ProjectManagerPersonelCode,
+                dto.SponsorPersonelCode);
             return View(dto);
         }
     }
@@ -221,6 +242,27 @@ public class ContractsController : Controller
         );
     }
 
+    private async Task LoadPersonnel(
+        string? selectedProjectManager = null,
+        string? selectedSponsor = null)
+    {
+        var personnel = await _currentUserService.GetAllPersonnelAsync();
+
+        ViewBag.ProjectManagers = new Microsoft.AspNetCore.Mvc.Rendering.SelectList(
+            personnel,
+            "HrmPersonelCode",
+            "FullName",
+            selectedProjectManager
+        );
+
+        ViewBag.Sponsors = new Microsoft.AspNetCore.Mvc.Rendering.SelectList(
+            personnel,
+            "HrmPersonelCode",
+            "FullName",
+            selectedSponsor
+        );
+    }
+
     private void LoadPrincipals(int? selectedPrincipalId = null)
     {
         ViewBag.Principals = new Microsoft.AspNetCore.Mvc.Rendering.SelectList(
@@ -259,8 +301,6 @@ public class ContractsController : Controller
             ContractNoRelation =
                 dto.ContractNoRelation,
             OutSourcePrice = dto.OutSourcePrice,
-            LogSavePersonalCode =
-                dto.LogSavePersonalCode,
             AdvancePaymentAmount =
                 dto.AdvancePaymentAmount,
 
