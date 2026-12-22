@@ -24,6 +24,7 @@ public class ModulePermissionPolicyProvider
             var moduleName = policyName[prefix.Length..];
 
             var policy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
                 .AddRequirements(
                     new ModulePermissionRequirement(moduleName))
                 .Build();
