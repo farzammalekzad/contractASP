@@ -29,13 +29,21 @@ public class AppDbContext : DbContext
             entity.ToView("VpersonalTehranBushehr");
         });
 
+        modelBuilder.Entity<UserPermission>(entity =>
+        {
+            entity.Property(p => p.IsAllowed).HasDefaultValue(false);
+            entity.HasIndex(p => new { p.PersonalCode, p.ModuleName })
+                .IsUnique()
+                .HasDatabaseName("UQ_UserPermissions");
+        });
+
         modelBuilder.Entity<Contract>(entity =>
         {
             entity.ToTable("Header", "dbo");
             
             entity.Property(c => c.ContractNo)
-                .HasMaxLength(50)
-                .IsRequired();
+                .HasMaxLength(250)
+                .IsRequired(false);
 
             entity.HasIndex(c => c.ContractNo)
                 .IsUnique();

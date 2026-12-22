@@ -2,6 +2,8 @@
 
 Audit date: **2026-12-18**. Source baseline: commit `33d93e2` (working tree initially clean). Scope: static repository audit and Markdown changes only. Paths in findings are relative to `backend/ContractInvoice.Api/` unless explicitly prefixed with `../../`. Line numbers refer to the unchanged source at this baseline.
 
+Follow-up status for R02 is recorded below. The original audit observations remain as historical evidence; follow-up validation does not establish production deployment status.
+
 ## 1. Executive Summary
 
 The application is a single .NET 10 MVC/Razor application with SQL Server persistence and a Persian RTL interface. Windows Authentication **is implemented** through Negotiate, with database-backed module permissions on three MVC controllers. The older documentation's statement that authentication is absent is incorrect for this checkout.
@@ -64,7 +66,7 @@ Critical is reserved for demonstrated severe unrestricted compromise or similarl
 | ID | Issue | Severity | Affected File | Status |
 | --- | --- | --- | --- | --- |
 | R01 | Alternative endpoints bypass module authorization | High | `Controllers/ContractController.cs:8`; `Controllers/ContractAttachmentsController.cs:9`; `Controllers/PrincipalsController.cs:6` | Confirmed gap; host exposure conditional |
-| R02 | Runtime model and migration baseline diverge | High | `Data/AppDbContext.cs:11`; `Migrations/AppDbContextModelSnapshot.cs:165` | Confirmed defect |
+| R02 | Runtime model and migration baseline diverge | High | `Data/AppDbContext.cs:11`; `Migrations/AppDbContextModelSnapshot.cs:165` | Runtime model/snapshot divergence resolved; database/deployment risks open (see follow-up) |
 | R03 | Two-decimal validation versus zero-scale persistence | High | `Data/AppDbContext.cs:79`; `Services/PaymentPersistence.cs:51` | Confirmed defect |
 | R04 | Contract allocations conflict with approved accounting rules | High | `Services/PaymentDocumentService.cs:321` | Confirmed requirements conflict |
 | R05 | Allocation migration drops financial values without transfer | High | `Migrations/20261115192627_AddPaymentContractAllocations.cs:25` | Risk; data impact unverified |
@@ -145,6 +147,10 @@ There is **no HTTP attachment deletion action** in `ContractAttachmentsControlle
 ### R02 — Runtime model and migration baseline diverge
 
 **High; confirmed defect; confidence High.** `Data/AppDbContext.cs:11,26,79,103,119,159` adds personnel/permission entities and zero-scale monetary mappings. The latest snapshot has no `PersonalInfo` or `UserPermission`, retains decimal(18,2) outside contract amounts (`Migrations/AppDbContextModelSnapshot.cs:165,229,294,373`), and retains required `PrincipalId`/`CreatedAt` (`:70,380`) while current entities make them nullable (`Model/ContractModel.cs:21`, `Model/ProgressPayment.cs:22`). Current invoice mapping explicitly specifies dbo; the snapshot does not. No checked-in DDL provisions the personnel view or permission table. A database built solely from migrations cannot supply the entire current application dependency set. Actual deployment might have manual objects; that was not checked. Compare the approved target's schema/history with the model, document externally owned view provisioning, and prepare only approved forward migrations. Do not rewrite applied history.
+
+**Follow-up resolution (2026-12-22; runtime model versus snapshot only).** The existing `UserPermissions` table is now represented in the snapshot. Runtime configuration and snapshot agree on `IsAllowed` defaulting to false and a unique `(PersonalCode, ModuleName)` index named `UQ_UserPermissions`. The snapshot now matches the runtime model for nullable `Header.PrincipalId` and its optional relationship; nullable `Header.ContractNo` as `nvarchar(250)`; the ten approved invoice, payment-document, and allocation monetary properties as `decimal(19,0)`; nullable `Contract.Topic`, `ProjectCode`, `PrincipalName`, `Type`, `ProgressPayment.Title`, and `ProgressPayment.CreatedAt`; and the explicit `dbo.invoice` table mapping. The snapshot's unique `IX_Header_ContractNo` index now carries the SQL Server nullable-column filter `[ContractNo] IS NOT NULL`. The keyless `PersonalInfo` mapping to the externally owned `VpersonalTehranBushehr` view remains read-only and outside application-managed migrations. These changes do not approve a change to financial business rules or resolve R03.
+
+**Verification and open deployment risk.** `dotnet build ContractInvoice.Api.csproj --no-restore` succeeded with 0 errors and 25 warnings; `dotnet ef migrations has-pending-model-changes --no-build --project ContractInvoice.Api.csproj` reported **no pending model changes**; `git diff --check` passed. Only the previously approved `Data/AppDbContext.cs` and `Migrations/AppDbContextModelSnapshot.cs` application files were changed for this reconciliation. No migration was generated or applied, no database object was modified, and nothing was committed or published. R01 authorization changes remain intact. The inspected local `Contract` database lacks `dbo.__EFMigrationsHistory`, and its objects and indexes still differ from the EF model. Production schema and migration history have not been verified. A clean model comparison is not evidence that the actual database schema or migration baseline is reconciled; database changes require a separate reviewed plan and authorization.
 
 ### R03 — Two-decimal validation versus zero-scale persistence
 
