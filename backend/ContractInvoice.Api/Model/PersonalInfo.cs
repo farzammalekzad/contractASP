@@ -14,7 +14,7 @@ public class PersonalInfo
 
     public string? HrmPersonelCode { get; set; }
 
-    public string? chattitle { get; set; }
+    public string? charttitle { get; set; }
 
     public string? Picture { get; set; }
 }
