@@ -203,6 +203,13 @@ contract.LogSavePersonalCode = personalCode;
 
     private void ValidateContract(Contract contract)
     {
+        if (contract.Price is decimal price && price != decimal.Truncate(price))
+            throw new ArgumentException("مبلغ قرارداد باید به ریال کامل وارد شود.");
+        if (contract.OutSourcePrice is decimal outSourcePrice && outSourcePrice != decimal.Truncate(outSourcePrice))
+            throw new ArgumentException("مبلغ برون‌سپاری باید به ریال کامل وارد شود.");
+        if (contract.AdvancePaymentAmount is decimal advancePaymentAmount && advancePaymentAmount != decimal.Truncate(advancePaymentAmount))
+            throw new ArgumentException("مبلغ پیش‌پرداخت باید به ریال کامل وارد شود.");
+
         if (string.IsNullOrWhiteSpace(contract.ContractNo))
             throw new ArgumentException("شماره قرارداد الزامی است.");
             if (contract.PrincipalId <= 0)
