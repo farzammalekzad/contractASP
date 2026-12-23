@@ -93,6 +93,14 @@ contract.LogSavePersonalCode = personalCode;
         // Validate contract information
         ValidateContract(updatedContract);
 
+        var newType = ContractTypeMapper.ToDatabase(updatedContract.Type);
+        if (existingContract.Type != newType &&
+            _context.PaymentAllocations.Any(a => a.ProgressPayment.ContractId == id))
+        {
+            throw new ArgumentException(
+                "نوع قرارداد قابل تغییر نیست؛ زیرا صورت‌وضعیت‌های آن دارای تخصیص مالی هستند.");
+        }
+
         // Prevent changing a referenced revenue contract's type
         if (existingContract.Type == "INCOME" &&
             updatedContract.Type != "درآمدی")
@@ -134,7 +142,7 @@ contract.LogSavePersonalCode = personalCode;
         existingContract.EblaghLetterDate =
             updatedContract.EblaghLetterDate;
 
-        existingContract.Type = ContractTypeMapper.ToDatabase(updatedContract.Type);
+        existingContract.Type = newType;
 
         existingContract.ContractNoRelation =
             updatedContract.ContractNoRelation;

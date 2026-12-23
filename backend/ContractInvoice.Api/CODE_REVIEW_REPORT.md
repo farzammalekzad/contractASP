@@ -75,7 +75,7 @@ Critical is reserved for demonstrated severe unrestricted compromise or similarl
 | R08 | API returns cyclic EF entity graphs | Medium | `Controllers/ContractController.cs:37` | Not Applicable – Legacy API |
 | R09 | Contract deletion omits direct allocation guard | Medium | `Services/ContractService.cs:166` | Implemented – Build Passed – SQL Integration Pending |
 | R10 | Principal creation accepts a persistence graph | High | `Controllers/PrincipalsController.cs:31` | Implemented – Code Review Passed – Runtime Testing Pending |
-| R11 | Contract type edits can invalidate financial/reference rules | Medium | `Services/ContractService.cs:97` | Confirmed conditional defect |
+| R11 | Contract type edits can invalidate financial/reference rules | Medium | `Services/ContractService.cs:97` | Implemented – Code Review Passed – SQL Integration Pending |
 | R12 | Stale non-document edits can overwrite newer changes | Medium | `Services/ProgressPaymentService.cs:54` | Risk; concurrency untested |
 | R13 | Attachment lifecycle leaves orphaned files | Medium | `Services/ContractAttachmentStorageService.cs:86` | Confirmed conditional defect |
 | R14 | Validation differs across DTOs, services, and schema | Medium | `DTOs/ContractFieldsDto.cs:18`; `Data/AppDbContext.cs:81` | Confirmed defect |
@@ -195,6 +195,10 @@ A related upgrade gap is `Migrations/20261106083816_AddPaymentDocumentType.cs:13
 ### R11 — Contract type edits can invalidate financial/reference rules
 
 **Medium; confirmed conditional defect; confidence High.** `Services/ContractService.cs:97` only protects changes away from referenced INCOME contracts, although related-contract validation accepts INTERNAL too (`:256`). It never checks payment documents before changing the contract type at `:137`. Existing receipt/disbursement allocations can become incompatible, and a referenced INTERNAL contract can become COST. Payment edit validation checks the union of old and proposed invoice IDs (`Services/PaymentDocumentService.cs:140,143`), which can even block removal of an incompatible old row. Define allowed type transitions with dependents, enforce them consistently and transactionally, and test removal/recovery paths. This report does not authorize changing business rules.
+
+**Follow-up status: Implemented – Code Review Passed – SQL Integration Pending.** The approved R11 rule blocks a Contract Type change only when a `PaymentAllocation` exists through `PaymentAllocation.ProgressPayment.ContractId`. The new check does not block a change for a progress payment without a payment allocation, a `PaymentContractAllocation`, a payment document linked only through direct allocations, or an allocation belonging to another contract. `ContractService.Update` maps the submitted Type to its database value, compares it with the persisted Type, and runs an `Any` query through `ProgressPayment.ContractId` only when the Type changes. A matching allocation raises a Persian `ArgumentException`; `ContractsController.Edit` adds the message to ModelState and redisplays the Edit form. Existing update validation and the separate related-contract rule remain unchanged. Independent source review found no blocking issue, confirmed the implementation meets the approved rule, and found that the query adds no tracked entities. `dotnet build backend/ContractInvoice.Api/ContractInvoice.Api.csproj --no-restore -v:q` succeeded with 0 errors and 26 warnings; `git diff --check` passed. No SQL integration test was performed, so query translation and runtime behavior remain unverified.
+
+**Medium concurrency limitation.** A concurrent allocation can still be committed between the existence check and the Contract Type update. This requires a separately approved coordination change and SQL Server competing-session tests; the current implementation does not guarantee race-condition protection.
 
 ### R12 — Stale non-document edits can overwrite newer changes
 
