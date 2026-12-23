@@ -3,7 +3,10 @@ using ContractInvoice.Api.Model;
 using ContractInvoice.Api.Services;
 using ContractInvoice.Api.ViewModels;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 
+
+[Authorize(Policy = "Module:Payments")]
 public class PaymentsController(IPaymentDocumentService service) : Controller
 {
     [HttpGet]
@@ -160,7 +163,7 @@ public class PaymentsController(IPaymentDocumentService service) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult Totals(decimal totalAmount, List<decimal> allocatedAmounts)
     {
-        if (!ModelState.IsValid) return BadRequest(new { message = "مبالغ را با حداکثر دو رقم اعشار وارد کنید." });
+        if (!ModelState.IsValid) return BadRequest(new { message = "مبالغ را به ریال کامل و بدون اعشار وارد کنید." });
         var result = service.CalculateDocumentTotals(totalAmount, allocatedAmounts);
         return result.Succeeded ? Json(new { totalAmount = Money(totalAmount), totalAllocated = Money(result.Value.TotalAllocated), unallocatedAmount = Money(result.Value.UnallocatedAmount) }) : Failure(result);
     }

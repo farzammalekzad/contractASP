@@ -8,19 +8,33 @@ public class ContractService
 {
     
     private readonly AppDbContext _context;
-    public ContractService(AppDbContext context)
+    private readonly ICurrentUserService _currentUserService;
+
+    public ContractService(
+        AppDbContext context,
+        ICurrentUserService currentUserService)
     {
         _context = context;
+        _currentUserService = currentUserService;
     }
     public List<Contract> GetAll()
     {
         return _context.Contracts.ToList();
     }
 
-    public Contract Add(Contract contract)
+    public async Task<Contract> Add(Contract contract)
     {
         // 1. Validate contract information
         ValidateContract(contract);
+        var personalCode = await _currentUserService.GetPersonalCodeAsync();
+
+        if (string.IsNullOrWhiteSpace(personalCode))
+        {
+            throw new UnauthorizedAccessException(
+                "کد پرسنلی کاربر جاری شناسایی نشد.");
+        }
+
+contract.LogSavePersonalCode = personalCode;
         contract.Type = ContractTypeMapper.ToDatabase(contract.Type);
 
         // 2. Check duplicate contract number
@@ -128,8 +142,6 @@ public class ContractService
         existingContract.OutSourcePrice =
             updatedContract.OutSourcePrice;
 
-        existingContract.LogSavePersonalCode =
-            updatedContract.LogSavePersonalCode;
 
         existingContract.AdvancePaymentAmount =
             updatedContract.AdvancePaymentAmount;
@@ -191,6 +203,13 @@ public class ContractService
 
     private void ValidateContract(Contract contract)
     {
+        if (contract.Price is decimal price && price != decimal.Truncate(price))
+            throw new ArgumentException("مبلغ قرارداد باید به ریال کامل وارد شود.");
+        if (contract.OutSourcePrice is decimal outSourcePrice && outSourcePrice != decimal.Truncate(outSourcePrice))
+            throw new ArgumentException("مبلغ برون‌سپاری باید به ریال کامل وارد شود.");
+        if (contract.AdvancePaymentAmount is decimal advancePaymentAmount && advancePaymentAmount != decimal.Truncate(advancePaymentAmount))
+            throw new ArgumentException("مبلغ پیش‌پرداخت باید به ریال کامل وارد شود.");
+
         if (string.IsNullOrWhiteSpace(contract.ContractNo))
             throw new ArgumentException("شماره قرارداد الزامی است.");
             if (contract.PrincipalId <= 0)

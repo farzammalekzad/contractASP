@@ -8,6 +8,8 @@ public class AppDbContext : DbContext
         
     }
 
+    public DbSet<PersonalInfo> PersonalInfos { get; set; }
+    public DbSet<UserPermission> UserPermissions { get; set; }
     public DbSet<Contract> Contracts {get; set;}
     public DbSet<ProgressPayment> ProgressPayments { get; set;}
     // Retained only for legacy source compatibility; Payment is excluded from the EF model below.
@@ -21,14 +23,27 @@ public class AppDbContext : DbContext
     {
         // Prevent the legacy DbSet and navigation from rediscovering the retired entity.
         modelBuilder.Ignore<Payment>();
+        modelBuilder.Entity<PersonalInfo>(entity =>
+        {
+            entity.HasNoKey();
+            entity.ToView("VpersonalTehranBushehr");
+        });
+
+        modelBuilder.Entity<UserPermission>(entity =>
+        {
+            entity.Property(p => p.IsAllowed).HasDefaultValue(false);
+            entity.HasIndex(p => new { p.PersonalCode, p.ModuleName })
+                .IsUnique()
+                .HasDatabaseName("UQ_UserPermissions");
+        });
 
         modelBuilder.Entity<Contract>(entity =>
         {
             entity.ToTable("Header", "dbo");
             
             entity.Property(c => c.ContractNo)
-                .HasMaxLength(50)
-                .IsRequired();
+                .HasMaxLength(250)
+                .IsRequired(false);
 
             entity.HasIndex(c => c.ContractNo)
                 .IsUnique();

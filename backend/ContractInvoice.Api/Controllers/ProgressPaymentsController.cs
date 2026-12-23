@@ -3,19 +3,26 @@ using ContractInvoice.Api.Model;
 using ContractInvoice.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.AspNetCore.Authorization;
 
+[Authorize(Policy = "Module:ProgressPayments")]
 public class ProgressPaymentsController : Controller
 {
+    private readonly ICurrentUserService _currentUserService;
     private readonly IProgressPaymentService _progressPaymentService;
     private readonly ContractService _contractService;
     private readonly IPaymentDocumentService _paymentService;
 
-    public ProgressPaymentsController(IProgressPaymentService progressPaymentService, ContractService contractService,
-    IPaymentDocumentService paymentService)
+    public ProgressPaymentsController(
+        IProgressPaymentService progressPaymentService,
+        ContractService contractService,
+        IPaymentDocumentService paymentService,
+        ICurrentUserService currentUserService)
     {
         _progressPaymentService = progressPaymentService;
         _contractService = contractService;
         _paymentService = paymentService;
+        _currentUserService = currentUserService;
     }
 
     public IActionResult Index() => View(_progressPaymentService.GetAll());
@@ -45,7 +52,7 @@ public class ProgressPaymentsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult Create(CreateProgressPaymentDto dto)
+    public async Task<IActionResult> Create(CreateProgressPaymentDto dto)
     {
         if (!ModelState.IsValid)
         {
@@ -67,7 +74,17 @@ public class ProgressPaymentsController : Controller
                 return View(dto);
             }
 
+            var personalCode = await _currentUserService.GetPersonalCodeAsync();
+
+            if (string.IsNullOrWhiteSpace(personalCode))
+            {
+                throw new UnauthorizedAccessException(
+                    "کد پرسنلی کاربر جاری شناسایی نشد.");
+            }
+
             var progressPayment = ToEntity(dto);
+
+            progressPayment.CreatedByPersonnelCode = personalCode;
 
             progressPayment.Header_ContractNo = contract.ContractNo;
 
@@ -94,7 +111,7 @@ public class ProgressPaymentsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult Edit(int id, UpdateProgressPaymentDto dto)
+    public async Task<IActionResult> Edit(int id, UpdateProgressPaymentDto dto)
     {
         if (!ModelState.IsValid)
         {
@@ -116,7 +133,16 @@ public class ProgressPaymentsController : Controller
                 return View(dto);
             }
 
+            var personalCode = await _currentUserService.GetPersonalCodeAsync();
+
+            if (string.IsNullOrWhiteSpace(personalCode))
+            {
+                throw new UnauthorizedAccessException(
+                    "کد پرسنلی کاربر جاری شناسایی نشد.");
+            }
+
             var progressPayment = ToEntity(dto);
+            progressPayment.UpdatedByPersonnelCode = personalCode;
             progressPayment.Header_ContractNo = contract.ContractNo;
 
             if (_progressPaymentService.Update(id, progressPayment) is null)

@@ -37,9 +37,8 @@ namespace ContractInvoice.Api.Migrations
                         .HasColumnType("decimal(19,0)");
 
                     b.Property<string>("ContractNo")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
 
                     b.Property<string>("ContractNoRelation")
                         .HasColumnType("nvarchar(max)");
@@ -67,15 +66,13 @@ namespace ContractInvoice.Api.Migrations
                         .HasPrecision(19)
                         .HasColumnType("decimal(19,0)");
 
-                    b.Property<int>("PrincipalId")
+                    b.Property<int?>("PrincipalId")
                         .HasColumnType("int");
 
                     b.Property<string>("PrincipalName")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("ProjectCode")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("ProjectManagerPersonelCode")
@@ -92,18 +89,17 @@ namespace ContractInvoice.Api.Migrations
                         .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("Topic")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Type")
-                        .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ContractNo")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[ContractNo] IS NOT NULL");
 
                     b.HasIndex("PrincipalId");
 
@@ -162,16 +158,16 @@ namespace ContractInvoice.Api.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("AllocatedAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)");
 
                     b.Property<int>("AllocationType")
                         .HasColumnType("int");
 
                     b.Property<decimal>("ForeignMission")
                         .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)")
                         .HasDefaultValue(0m);
 
                     b.Property<int>("PaymentDocumentId")
@@ -182,14 +178,14 @@ namespace ContractInvoice.Api.Migrations
 
                     b.Property<decimal>("RadiationAllowance")
                         .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("VatReceivable")
                         .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)")
                         .HasDefaultValue(0m);
 
                     b.HasKey("Id");
@@ -226,20 +222,20 @@ namespace ContractInvoice.Api.Migrations
 
                     b.Property<decimal>("GoodPerformance")
                         .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("InsuranceDeposit")
                         .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)")
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("ObligationsDeposit")
                         .ValueGeneratedOnAdd()
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)")
                         .HasDefaultValue(0m);
 
                     b.Property<int>("PaymentDocumentId")
@@ -291,8 +287,8 @@ namespace ContractInvoice.Api.Migrations
                         .HasColumnType("rowversion");
 
                     b.Property<decimal>("TotalAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -370,14 +366,14 @@ namespace ContractInvoice.Api.Migrations
                         .HasColumnName("PrincipalApprovedLetterNo");
 
                     b.Property<decimal?>("ApprovedAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)")
                         .HasColumnName("ApprovedPrice");
 
                     b.Property<int>("ContractId")
                         .HasColumnType("int");
 
-                    b.Property<DateTime>("CreatedAt")
+                    b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("CreatedByPersonnelCode")
@@ -410,8 +406,8 @@ namespace ContractInvoice.Api.Migrations
                         .HasColumnName("InvoiceStartDte");
 
                     b.Property<decimal>("ProposedAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)")
+                        .HasPrecision(19, 0)
+                        .HasColumnType("decimal(19,0)")
                         .HasColumnName("RequestPrice");
 
                     b.Property<string>("RequestLetterDate")
@@ -429,7 +425,6 @@ namespace ContractInvoice.Api.Migrations
                         .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("Title")
-                        .IsRequired()
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
 
@@ -445,7 +440,39 @@ namespace ContractInvoice.Api.Migrations
                     b.HasIndex("ContractId", "PaymentNo")
                         .IsUnique();
 
-                    b.ToTable("invoice", (string)null);
+                    b.ToTable("invoice", "dbo");
+                });
+
+            modelBuilder.Entity("ContractInvoice.Api.Model.UserPermission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsAllowed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("ModuleName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("PersonalCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PersonalCode", "ModuleName")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_UserPermissions");
+
+                    b.ToTable("UserPermissions");
                 });
 
             modelBuilder.Entity("ContractInvoice.Api.Model.Contract", b =>
@@ -453,8 +480,7 @@ namespace ContractInvoice.Api.Migrations
                     b.HasOne("ContractInvoice.Api.Model.Principal", "Principal")
                         .WithMany("Contracts")
                         .HasForeignKey("PrincipalId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Principal");
                 });

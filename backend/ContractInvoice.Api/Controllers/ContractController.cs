@@ -1,12 +1,14 @@
 using ContractInvoice.Api.Model;
 using ContractInvoice.Api.Services;
 using ContractInvoice.Api.DTOs;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ContractInvoice.Api.Controller;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Policy = "Module:Contracts")]
 public class ContractController : ControllerBase
 {
     private readonly ContractService _contractService;

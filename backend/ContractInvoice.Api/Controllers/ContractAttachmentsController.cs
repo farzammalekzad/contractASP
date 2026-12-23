@@ -1,11 +1,13 @@
 
 using ContractInvoice.Api.Model;
 using ContractInvoice.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace ContractInvoice.Api.Controllers;
 
+[Authorize(Policy = "Module:Contracts")]
 public class ContractAttachmentsController :  Microsoft.AspNetCore.Mvc.Controller
 {
     private readonly AppDbContext _context;

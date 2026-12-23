@@ -50,9 +50,9 @@ internal static class PaymentPersistence
 
     public static void Money(decimal amount, string field, bool positive = false)
     {
-        if (amount < 0 || (positive && amount == 0) || amount > 9999999999999999.99m ||
-            decimal.Round(amount, 2) != amount)
-            throw new PaymentRuleException("Validation", $"{field} must be {(positive ? "positive" : "nonnegative")} IRR, within decimal(18,2), without rounding.");
+        if (amount < 0 || (positive && amount == 0) || amount > 9999999999999999m ||
+            amount != decimal.Truncate(amount))
+            throw new PaymentRuleException("Validation", $"{field} must be {(positive ? "positive" : "nonnegative")} whole Rial (IRR), at most 9,999,999,999,999,999 IRR.");
     }
 
     public static (string Code, string Message)? Failure(Exception exception)

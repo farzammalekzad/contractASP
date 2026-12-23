@@ -1,8 +1,10 @@
 
 using ContractInvoice.Api.Model;
 using ContractInvoice.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+[Authorize(Policy = "Module:Principals")]
 public class PrincipalsController : Controller
 {
     private readonly PrincipalService _principalService;

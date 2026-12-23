@@ -44,6 +44,7 @@ public class ProgressPaymentService : IProgressPaymentService
         {
             CreatedAt = DateTime.UtcNow 
         };
+        created.CreatedByPersonnelCode = progressPayment.CreatedByPersonnelCode;
         CopyFields(context, progressPayment, created);
         context.ProgressPayments.Add(created);
         context.SaveChanges();
@@ -168,6 +169,7 @@ public class ProgressPaymentService : IProgressPaymentService
             _ when source.ApprovedAmount < source.ProposedAmount => "PartiallyApproved",
             _ => "FullyApproved"
         };
+        target.UpdatedByPersonnelCode = source.UpdatedByPersonnelCode;
     }
 
     // Keep existing controller-compatible exception contracts without leaking raw SQL errors.

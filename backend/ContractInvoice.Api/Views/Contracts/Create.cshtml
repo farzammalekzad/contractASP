@@ -115,26 +115,36 @@
                         class="text-danger"></span>
                 </div>
 
-                <div class="form-field">
+               <div class="form-field">
                     <label asp-for="ProjectManagerPersonelCode"
-                           class="form-label">
-                        کد پرسنلی مدیر پروژه
+                        class="form-label">
+                        مدیر پروژه
                     </label>
-                    <input asp-for="ProjectManagerPersonelCode"
-                           class="form-control" />
+
+                    <select asp-for="ProjectManagerPersonelCode"
+                            asp-items="ViewBag.ProjectManagers"
+                            class="form-select">
+                        <option value="">-- انتخاب مدیر پروژه --</option>
+                    </select>
+
                     <span asp-validation-for="ProjectManagerPersonelCode"
-                          class="text-danger"></span>
+                        class="text-danger"></span>
                 </div>
 
                 <div class="form-field">
                     <label asp-for="SponsorPersonelCode"
-                           class="form-label">
-                        کد پرسنلی حامی پروژه
+                        class="form-label">
+                        حامی پروژه
                     </label>
-                    <input asp-for="SponsorPersonelCode"
-                           class="form-control" />
+
+                    <select asp-for="SponsorPersonelCode"
+                            asp-items="ViewBag.Sponsors"
+                            class="form-select">
+                        <option value="">-- انتخاب حامی پروژه --</option>
+                    </select>
+
                     <span asp-validation-for="SponsorPersonelCode"
-                          class="text-danger"></span>
+                        class="text-danger"></span>
                 </div>
 
                 <div class="form-field" id="relatedContractField">
@@ -158,14 +168,14 @@
                 </div>
 
                 <div class="form-field">
-                    <label asp-for="LogSavePersonalCode"
-                           class="form-label">
-                        کد پرسنلی ثبت‌کننده
+                    <label class="form-label" for="CurrentUserFullName">
+                        ثبت‌کننده قرارداد
                     </label>
-                    <input asp-for="LogSavePersonalCode"
-                           class="form-control" />
-                    <span asp-validation-for="LogSavePersonalCode"
-                          class="text-danger"></span>
+                    <input type="text"
+                        id="CurrentUserFullName"
+                        class="form-control"
+                        value="@ViewBag.CurrentUserFullName"
+                        readonly />
                 </div>
 
             </div>

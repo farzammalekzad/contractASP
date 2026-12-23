@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using ContractInvoice.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 
 
 public class HomeController : Controller
@@ -7,4 +9,18 @@ public class HomeController : Controller
     {
         return View();
     }
+
+    [Authorize]
+    public async Task<IActionResult> TestPermission(
+        [FromServices] IPermissionService permissionService)
+    {
+        var hasPermission = await permissionService
+            .HasCurrentUserPermissionAsync("Contracts");
+
+        return Content(
+            hasPermission
+                ? "Access Granted"
+                : "Access Denied");
+    }
 }
+
