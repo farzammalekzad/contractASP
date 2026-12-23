@@ -3,6 +3,8 @@ using ContractInvoice.Api.Model;
 using ContractInvoice.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 [Authorize(Policy = "Module:Contracts")]
 public class ContractsController : Controller
@@ -221,8 +223,22 @@ public class ContractsController : Controller
         {
             TempData["ErrorMessage"] = ex.Message;
         }
+        catch (DbUpdateException ex) when (IsContractFinancialForeignKeyViolation(ex))
+        {
+            TempData["ErrorMessage"] =
+                "این قرارداد به سوابق مالی وابسته است و قابل حذف نیست. لطفاً صفحه را تازه‌سازی کنید.";
+        }
 
         return RedirectToAction(nameof(Index));
+    }
+
+    private static bool IsContractFinancialForeignKeyViolation(DbUpdateException exception)
+    {
+        if (exception.InnerException is not SqlException { Number: 547 } sql)
+            return false;
+
+        return sql.Message.Contains("FK_invoice_Header_ContractId", StringComparison.OrdinalIgnoreCase) ||
+            sql.Message.Contains("FK_PaymentContractAllocations_Header_ContractId", StringComparison.OrdinalIgnoreCase);
     }
 
     private void LoadRelatedContracts(string? selectedContractNo = null)

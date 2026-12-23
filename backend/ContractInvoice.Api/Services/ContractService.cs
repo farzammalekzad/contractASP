@@ -182,6 +182,15 @@ contract.LogSavePersonalCode = personalCode;
                 "این قرارداد دارای صورت وضعیت است و قابل حذف نیست.");
         }
 
+        var hasPaymentContractAllocations = _context.PaymentContractAllocations
+            .Any(a => a.ContractId == id);
+
+        if (hasPaymentContractAllocations)
+        {
+            throw new InvalidOperationException(
+                "این قرارداد دارای تخصیص در اسناد پرداخت است و قابل حذف نیست.");
+        }
+
         // Check if other contracts reference this contract
         var hasRelatedContracts = _context.Contracts
             .Any(c =>
