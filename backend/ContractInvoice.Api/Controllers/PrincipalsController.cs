@@ -1,5 +1,6 @@
 
 using ContractInvoice.Api.Model;
+using ContractInvoice.Api.DTOs;
 using ContractInvoice.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,21 +25,32 @@ public class PrincipalsController : Controller
     [HttpGet]
     public IActionResult Create()
     {
-        return View(new Principal());
+        return View(new CreatePrincipalDto());
     }
 
     // CREATE - POST
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult Create(Principal principal)
+    public IActionResult Create(CreatePrincipalDto dto)
     {
         if (!ModelState.IsValid)
         {
-            return View(principal);
+            return View(dto);
         }
 
         try
         {
+            var principal = new Principal
+            {
+                Name = dto.Name,
+                PrincipalCode = dto.PrincipalCode,
+                NationalId = dto.NationalId,
+                EconomicCode = dto.EconomicCode,
+                Address = dto.Address,
+                Phone = dto.Phone,
+                Active = dto.Active
+            };
+
             _principalService.Add(principal);
 
             TempData["SuccessMessage"] =
@@ -49,7 +61,7 @@ public class PrincipalsController : Controller
         catch (ArgumentException ex)
         {
             ModelState.AddModelError(string.Empty, ex.Message);
-            return View(principal);
+            return View(dto);
         }
     }
 

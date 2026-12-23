@@ -74,7 +74,7 @@ Critical is reserved for demonstrated severe unrestricted compromise or similarl
 | R07 | Contract API omits required principal mapping | Medium | `Controllers/ContractController.cs:119` | Not Applicable – Legacy API |
 | R08 | API returns cyclic EF entity graphs | Medium | `Controllers/ContractController.cs:37` | Not Applicable – Legacy API |
 | R09 | Contract deletion omits direct allocation guard | Medium | `Services/ContractService.cs:166` | Implemented – Build Passed – SQL Integration Pending |
-| R10 | Principal creation accepts a persistence graph | High | `Controllers/PrincipalsController.cs:31` | Risk; crafted binding untested |
+| R10 | Principal creation accepts a persistence graph | High | `Controllers/PrincipalsController.cs:31` | Implemented – Code Review Passed – Runtime Testing Pending |
 | R11 | Contract type edits can invalidate financial/reference rules | Medium | `Services/ContractService.cs:97` | Confirmed conditional defect |
 | R12 | Stale non-document edits can overwrite newer changes | Medium | `Services/ProgressPaymentService.cs:54` | Risk; concurrency untested |
 | R13 | Attachment lifecycle leaves orphaned files | Medium | `Services/ContractAttachmentStorageService.cs:86` | Confirmed conditional defect |
@@ -189,6 +189,8 @@ A related upgrade gap is `Migrations/20261106083816_AddPaymentDocumentType.cs:13
 ### R10 — Principal creation accepts a persistence graph
 
 **High; risk; confidence Medium.** `Controllers/PrincipalsController.cs:31` binds a Principal entity, including its settable Contracts collection (`Model/PrincipalModel.cs:31`), and `Services/PrincipalService.cs:44` adds the supplied entity graph directly. Crafted form binding may insert related contracts while bypassing ContractService business/audit validation; this path also lacks module authorization (R01). The exact binder/validation payload was not exercised. Use a scalar input DTO and construct the principal explicitly; verify navigation overposting with an authorized integration test.
+
+**Follow-up status: Implemented – Code Review Passed – Runtime Testing Pending.** `DTOs/CreatePrincipalDto.cs` now contains only Name, PrincipalCode, NationalId, EconomicCode, Address, Phone, and Active. The Principal Create POST binds this DTO instead of the EF entity, explicitly constructs a new Principal, and maps only those seven properties. `Views/Principals/Create.cshtml` uses the DTO with the same user-facing fields and validation markup. Module authorization, antiforgery, ModelState validation, PrincipalService validation and duplicate-name checks, and existing success/error workflows remain intact. Edit and other Principal workflows were not changed. The original observation about missing module authorization is historical; the current controller has `Module:Principals` authorization. Independent source review found no blocking issue. `dotnet build backend/ContractInvoice.Api/ContractInvoice.Api.csproj --no-restore -v:q` succeeded with 0 errors and 26 warnings, and `git diff --check` passed. Crafted HTTP binding and persistence tests have not been performed because no authorized isolated test environment was available.
 
 ### R11 — Contract type edits can invalidate financial/reference rules
 
