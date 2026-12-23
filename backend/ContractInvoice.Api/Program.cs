@@ -17,6 +17,9 @@ builder.Services.AddSingleton<
 builder.Services.AddScoped<
     IAuthorizationHandler,
     ModulePermissionHandler>();
+builder.Services.AddSingleton<
+    IAuthorizationMiddlewareResultHandler,
+    MvcAccessDeniedResultHandler>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddEndpointsApiExplorer();

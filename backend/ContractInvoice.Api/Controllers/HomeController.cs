@@ -10,6 +10,13 @@ public class HomeController : Controller
         return View();
     }
 
+    [AllowAnonymous]
+    public IActionResult AccessDenied()
+    {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        return View();
+    }
+
     [Authorize]
     public async Task<IActionResult> TestPermission(
         [FromServices] IPermissionService permissionService)
