@@ -83,17 +83,39 @@ public class ContractAttachmentStorageService
             contractFolder,
             storedFileName);
 
-        await using var stream = new FileStream(
-            fullPath,
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            81920,
-            FileOptions.Asynchronous);
+        var fileCreated = false;
+        try
+        {
+            await using (var stream = new FileStream(
+                fullPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                FileOptions.Asynchronous))
+            {
+                fileCreated = true;
+                await file.CopyToAsync(stream, cancellationToken);
+            }
 
-        await file.CopyToAsync(stream, cancellationToken);
+            return storedFileName;
+        }
+        catch
+        {
+            if (fileCreated)
+            {
+                try
+                {
+                    File.Delete(fullPath);
+                }
+                catch
+                {
+                    // Preserve the original upload failure if cleanup also fails.
+                }
+            }
 
-        return storedFileName;
+            throw;
+        }
     }
 
     public string GetFullPath(
