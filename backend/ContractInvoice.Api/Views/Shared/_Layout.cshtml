@@ -1,3 +1,9 @@
+@using System.Reflection
+@{
+    var appVersion = typeof(Program).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+        .InformationalVersion.Split('+')[0] ?? "نامشخص";
+}
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 @{
@@ -87,7 +93,7 @@
                     <span class="sidebar-icon">
                         <i class="bi bi-credit-card"></i>
                     </span>
-                    <span>پرداخت‌ها</span>
+                    <span>دریافت‌ها و پرداخت‌ها</span>
                 </a>
 
                 <a asp-controller="Principals"
@@ -104,7 +110,8 @@
 
 
             <div class="sidebar-footer">
-                نسخه MVP
+                طراحی و توسعه توسط دفتر مدیریت پروژه
+                نسخه نرم‌افزار: @appVersion
             </div>
 
         </aside>
